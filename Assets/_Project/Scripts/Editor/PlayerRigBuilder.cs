@@ -1,0 +1,341 @@
+using Project.Core;
+using Project.FS.XR;
+using Unity.Cinemachine;
+using Unity.XR.CoreUtils;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.XR;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace Project.EditorTools
+{
+    /// <summary>
+    /// Builds Assets/_Project/Prefabs/Player/PlayerRig.prefab:
+    ///  - XR Origin (XRI Starter Assets rig: controllers, teleport, snap turn, grab) + ComfortApplier
+    ///  - Desktop player: CharacterController, first-person arms, placeholder humanoid avatar,
+    ///    Cinemachine first-person and third-person (shoulder, collision) cameras
+    ///  - PlayerModeController picking VR / XR Device Simulator / desktop at runtime
+    ///  - FS-T1 debug panel (F1)
+    /// </summary>
+    public static class PlayerRigBuilder
+    {
+        public const string PrefabPath = "Assets/_Project/Prefabs/Player/PlayerRig.prefab";
+
+        struct AvatarParts
+        {
+            public Transform Root, Hips, Spine, Head, LShoulder, RShoulder, LElbow, RElbow, LHip, RHip, LKnee, RKnee, HandMount;
+            public Renderer[] Renderers;
+        }
+
+        [MenuItem("Tools/Characters/Build Player Rig", priority = 10)]
+        public static GameObject Build()
+        {
+            var root = new GameObject("PlayerRig");
+            var mode = root.AddComponent<PlayerModeController>();
+
+            // ---------- XR ----------
+            GameObject xr = BuildXR(root.transform);
+            var simulator = FindPrefab("XR Device Simulator");
+
+            // ---------- desktop camera (driven by Cinemachine) ----------
+            var camGo = new GameObject("DesktopCamera");
+            camGo.transform.SetParent(root.transform, false);
+            camGo.tag = "MainCamera";
+            var cam = camGo.AddComponent<Camera>();
+            cam.nearClipPlane = 0.03f;
+            cam.farClipPlane = 300f;
+            cam.fieldOfView = 70f;
+            camGo.AddComponent<AudioListener>();
+            var urpCam = camGo.AddComponent<UniversalAdditionalCameraData>();
+            urpCam.renderPostProcessing = true;
+            urpCam.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            var brain = camGo.AddComponent<CinemachineBrain>();
+            brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, 0.35f);
+
+            // ---------- desktop player ----------
+            var player = new GameObject("DesktopPlayer");
+            player.transform.SetParent(root.transform, false);
+            int playerLayer = ProjectSetup.Layer("Player");
+            var cc = player.AddComponent<CharacterController>();
+            cc.height = 1.8f; cc.radius = 0.28f; cc.center = new Vector3(0f, 0.92f, 0f);
+            cc.stepOffset = 0.35f; cc.slopeLimit = 45f; cc.skinWidth = 0.03f;
+            var input = player.AddComponent<DesktopInput>();
+            var controller = player.AddComponent<DesktopPlayerController>();
+            var interactor = player.AddComponent<DesktopInteractor>();
+            var switcher = player.AddComponent<CameraModeSwitcher>();
+
+            var lookPivot = EditorKit.Pivot("LookPivot", player.transform, new Vector3(0f, 1.65f, 0f));
+
+            // First-person Cinemachine camera: no procedural components, rides the look pivot.
+            var fpCamGo = new GameObject("CM_FirstPerson");
+            fpCamGo.transform.SetParent(lookPivot, false);
+            var fpCam = fpCamGo.AddComponent<CinemachineCamera>();
+            fpCam.Lens.FieldOfView = 72f;
+            fpCam.Lens.NearClipPlane = 0.03f;
+
+            // Third-person shoulder camera with obstacle avoidance.
+            var tpCamGo = new GameObject("CM_ThirdPerson");
+            tpCamGo.transform.SetParent(root.transform, false);
+            var tpCam = tpCamGo.AddComponent<CinemachineCamera>();
+            tpCam.Lens.FieldOfView = 62f;
+            tpCam.Lens.NearClipPlane = 0.05f;
+            tpCam.Follow = lookPivot;
+            var tpf = tpCamGo.AddComponent<CinemachineThirdPersonFollow>();
+            tpf.ShoulderOffset = new Vector3(0.45f, 0.05f, 0f);
+            tpf.VerticalArmLength = 0.25f;
+            tpf.CameraSide = 1f;
+            tpf.CameraDistance = 2.5f;
+            tpf.Damping = new Vector3(0.1f, 0.3f, 0.3f);
+            var avoid = tpf.AvoidObstacles;
+            avoid.Enabled = true;
+            avoid.CameraRadius = 0.2f;
+            int envMask = ~0;
+            if (playerLayer >= 0) envMask &= ~(1 << playerLayer);
+            int interactable = ProjectSetup.Layer("Interactable");
+            if (interactable >= 0) envMask &= ~(1 << interactable);
+            avoid.CollisionFilter = envMask;
+            tpf.AvoidObstacles = avoid;
+            tpCamGo.SetActive(false);
+
+            // First-person arms.
+            var arms = BuildFirstPersonArms(lookPivot, out Transform rightArm, out Transform leftArm, out Transform fpHandMount);
+            var fpArms = arms.AddComponent<FirstPersonArms>();
+            arms.SetActive(false); // CameraModeSwitcher enables it in first person
+
+            // Avatar (third person body / first person shadow).
+            var avatar = BuildAvatar(player.transform);
+            var facing = avatar.Root.gameObject.AddComponent<AvatarFacing>();
+            var proc = avatar.Root.gameObject.AddComponent<ProceduralAvatarAnimator>();
+
+            var handAnchor = EditorKit.Pivot("HandAnchor", fpHandMount, Vector3.zero);
+
+            // ---------- wiring ----------
+            EditorKit.Wire(controller, "input", input);
+            EditorKit.Wire(controller, "lookPivot", lookPivot);
+            if (playerLayer >= 0) EditorKit.SetLayerRecursive(player, playerLayer);
+            var headroom = new SerializedObject(controller);
+            headroom.FindProperty("headroomMask").intValue = envMask;
+            headroom.ApplyModifiedPropertiesWithoutUndo();
+
+            EditorKit.Wire(interactor, "input", input);
+            EditorKit.Wire(interactor, "viewOrigin", camGo.transform);
+            EditorKit.Wire(interactor, "attachPoint", handAnchor);
+            EditorKit.Wire(interactor, "reachOrigin", avatar.Spine);
+            var im = new SerializedObject(interactor);
+            im.FindProperty("mask").intValue = playerLayer >= 0 ? ~(1 << playerLayer) : ~0;
+            im.ApplyModifiedPropertiesWithoutUndo();
+
+            EditorKit.Wire(switcher, "input", input);
+            EditorKit.Wire(switcher, "firstPersonCamera", fpCamGo);
+            EditorKit.Wire(switcher, "thirdPersonCamera", tpCamGo);
+            EditorKit.WireArray(switcher, "avatarRenderers", avatar.Renderers);
+            EditorKit.Wire(switcher, "firstPersonArms", arms);
+            EditorKit.Wire(switcher, "handAnchor", handAnchor);
+            EditorKit.Wire(switcher, "firstPersonHandMount", fpHandMount);
+            EditorKit.Wire(switcher, "thirdPersonHandMount", avatar.HandMount);
+
+            EditorKit.Wire(fpArms, "controller", controller);
+            EditorKit.Wire(fpArms, "interactor", interactor);
+            EditorKit.Wire(fpArms, "input", input);
+            EditorKit.Wire(fpArms, "rightArm", rightArm);
+            EditorKit.Wire(fpArms, "leftArm", leftArm);
+
+            EditorKit.Wire(facing, "controller", controller);
+            EditorKit.Wire(facing, "cameraMode", switcher);
+            EditorKit.Wire(facing, "interactor", interactor);
+
+            EditorKit.Wire(proc, "controller", controller);
+            EditorKit.Wire(proc, "facing", facing);
+            EditorKit.Wire(proc, "interactor", interactor);
+            EditorKit.Wire(proc, "hips", avatar.Hips);
+            EditorKit.Wire(proc, "spine", avatar.Spine);
+            EditorKit.Wire(proc, "head", avatar.Head);
+            EditorKit.Wire(proc, "leftShoulder", avatar.LShoulder);
+            EditorKit.Wire(proc, "rightShoulder", avatar.RShoulder);
+            EditorKit.Wire(proc, "leftElbow", avatar.LElbow);
+            EditorKit.Wire(proc, "rightElbow", avatar.RElbow);
+            EditorKit.Wire(proc, "leftHip", avatar.LHip);
+            EditorKit.Wire(proc, "rightHip", avatar.RHip);
+            EditorKit.Wire(proc, "leftKnee", avatar.LKnee);
+            EditorKit.Wire(proc, "rightKnee", avatar.RKnee);
+
+            EditorKit.Wire(mode, "xrRoot", xr);
+            EditorKit.Wire(mode, "desktopRoot", player);
+            EditorKit.Wire(mode, "desktopCameraRoot", camGo);
+            EditorKit.Wire(mode, "xrDeviceSimulatorPrefab", simulator);
+            EditorKit.Wire(mode, "cameraSwitcher", switcher);
+            EditorKit.Wire(mode, "desktopController", controller);
+
+            // FS-T1 debug panel.
+            var dbgGo = new GameObject("Debug_FS-T1");
+            dbgGo.transform.SetParent(root.transform, false);
+            var dbg = dbgGo.AddComponent<XRDebugPanel>();
+            EditorKit.SetString(dbg, "taskCode", "FS-T1");
+            EditorKit.SetString(dbg, "title", "VR setup / interaction");
+            var dso = new SerializedObject(dbg);
+            dso.FindProperty("toggleKey").intValue = (int)Key.F1;
+            dso.ApplyModifiedPropertiesWithoutUndo();
+            EditorKit.Wire(dbg, "mode", mode);
+            EditorKit.Wire(dbg, "desktop", controller);
+            EditorKit.Wire(dbg, "cameraMode", switcher);
+            EditorKit.Wire(dbg, "interactor", interactor);
+
+            EditorKit.EnsureFolder("Assets/_Project/Prefabs/Player");
+            bool hasOrigin = xr.GetComponentInChildren<XROrigin>(true) != null;
+            var prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+            Object.DestroyImmediate(root);
+            Debug.Log("[PlayerRigBuilder] Saved " + PrefabPath + (hasOrigin ? " (XR Origin OK)" : " (no XR Origin!)") +
+                      (simulator != null ? " (XR Device Simulator OK)" : " (no simulator)"));
+            return prefab;
+        }
+
+        static GameObject FindPrefab(string name)
+        {
+            foreach (var guid in AssetDatabase.FindAssets(name + " t:Prefab"))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                if (System.IO.Path.GetFileNameWithoutExtension(path) == name)
+                    return AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            }
+            return null;
+        }
+
+        static GameObject BuildXR(Transform parent)
+        {
+            var starter = FindPrefab("XR Origin (XR Rig)");
+            GameObject xr;
+            if (starter != null)
+            {
+                xr = (GameObject)PrefabUtility.InstantiatePrefab(starter, parent);
+                xr.name = "XR Origin (XR Rig)";
+            }
+            else
+            {
+                Debug.LogWarning("[PlayerRigBuilder] XRI Starter Assets not imported: building a minimal XR Origin " +
+                                 "(head tracking only). Run Tools > Setup > 2 then rebuild for controllers/teleport.");
+                xr = new GameObject("XR Origin (minimal)");
+                xr.transform.SetParent(parent, false);
+                var origin = xr.AddComponent<XROrigin>();
+                var offset = EditorKit.Pivot("Camera Offset", xr.transform, Vector3.zero);
+                var camGo = new GameObject("Main Camera");
+                camGo.transform.SetParent(offset, false);
+                camGo.tag = "MainCamera";
+                var cam = camGo.AddComponent<Camera>();
+                cam.nearClipPlane = 0.02f;
+                camGo.AddComponent<AudioListener>();
+                camGo.AddComponent<UniversalAdditionalCameraData>();
+                var tpd = camGo.AddComponent<TrackedPoseDriver>();
+                tpd.positionInput = new InputActionProperty(new InputAction("HeadPos", InputActionType.Value, "<XRHMD>/centerEyePosition", expectedControlType: "Vector3"));
+                tpd.rotationInput = new InputActionProperty(new InputAction("HeadRot", InputActionType.Value, "<XRHMD>/centerEyeRotation", expectedControlType: "Quaternion"));
+                origin.Camera = cam;
+                origin.CameraFloorOffsetObject = offset.gameObject;
+            }
+            var applier = xr.AddComponent<ComfortApplier>();
+            EditorKit.Wire(applier, "origin", xr.GetComponentInChildren<XROrigin>(true));
+            xr.SetActive(false); // PlayerModeController enables it in VR
+            return xr;
+        }
+
+        static GameObject BuildFirstPersonArms(Transform lookPivot, out Transform rightArm, out Transform leftArm, out Transform handMount)
+        {
+            var sleeve = EditorKit.Mat("Player_Sleeve", new Color(0.16f, 0.22f, 0.34f), 0.25f);
+            var cuff = EditorKit.Mat("Player_Cuff", new Color(0.85f, 0.86f, 0.88f), 0.3f);
+            var skin = EditorKit.Mat("Skin_Medium", new Color(0.80f, 0.60f, 0.46f), 0.45f);
+            var watch = EditorKit.Mat("Metal_Dark", new Color(0.12f, 0.12f, 0.13f), 0.8f, 1f);
+
+            var arms = new GameObject("FPArms");
+            arms.transform.SetParent(lookPivot, false);
+            arms.transform.localPosition = new Vector3(0f, -0.02f, 0f);
+
+            rightArm = ArmChain(arms.transform, "R", new Vector3(0.2f, -0.24f, 0.06f), new Vector3(-6f, -10f, 0f), sleeve, cuff, skin, watch, true, out handMount);
+            leftArm = ArmChain(arms.transform, "L", new Vector3(-0.22f, -0.27f, 0.02f), new Vector3(-4f, 14f, 0f), sleeve, cuff, skin, null, false, out _);
+            return arms;
+        }
+
+        static Transform ArmChain(Transform parent, string side, Vector3 pos, Vector3 euler, Material sleeve, Material cuff, Material skin,
+            Material watch, bool right, out Transform handMount)
+        {
+            float sx = right ? 1f : -1f;
+            var arm = EditorKit.Pivot(side + "_Arm", parent, pos, euler);
+            // forearm along +Z
+            EditorKit.Part(side + "_Forearm", PrimitiveType.Capsule, arm, new Vector3(0f, 0f, 0.16f), new Vector3(0.075f, 0.17f, 0.075f), sleeve, new Vector3(90f, 0f, 0f), castShadows: false);
+            EditorKit.Part(side + "_Cuff", PrimitiveType.Cylinder, arm, new Vector3(0f, 0f, 0.33f), new Vector3(0.078f, 0.018f, 0.078f), cuff, new Vector3(90f, 0f, 0f), castShadows: false);
+            EditorKit.Part(side + "_Wrist", PrimitiveType.Capsule, arm, new Vector3(0f, 0f, 0.37f), new Vector3(0.055f, 0.05f, 0.05f), skin, new Vector3(90f, 0f, 0f), castShadows: false);
+            if (watch != null)
+                EditorKit.Part(side + "_Watch", PrimitiveType.Cylinder, arm, new Vector3(0f, 0.012f, 0.35f), new Vector3(0.06f, 0.012f, 0.06f), watch, new Vector3(90f, 0f, 0f), castShadows: false);
+            var hand = EditorKit.Pivot(side + "_Hand", arm, new Vector3(0f, 0f, 0.42f));
+            EditorKit.Part(side + "_Palm", PrimitiveType.Cube, hand, new Vector3(0f, 0f, 0.035f), new Vector3(0.085f, 0.03f, 0.09f), skin, castShadows: false);
+            for (int f = 0; f < 4; f++)
+            {
+                float x = (-0.03f + f * 0.02f) * sx;
+                EditorKit.Part(side + "_Finger" + f, PrimitiveType.Capsule, hand, new Vector3(x, -0.012f, 0.095f), new Vector3(0.017f, 0.028f, 0.017f), skin, new Vector3(70f, 0f, 0f), castShadows: false);
+            }
+            EditorKit.Part(side + "_Thumb", PrimitiveType.Capsule, hand, new Vector3(-0.05f * sx, -0.005f, 0.05f), new Vector3(0.02f, 0.03f, 0.02f), skin, new Vector3(60f, 0f, 35f * sx), castShadows: false);
+            handMount = EditorKit.Pivot(side + "_HandMount", hand, new Vector3(0f, -0.03f, 0.06f));
+            return arm;
+        }
+
+        static AvatarParts BuildAvatar(Transform parent)
+        {
+            var skin = EditorKit.Mat("Skin_Medium", new Color(0.80f, 0.60f, 0.46f), 0.45f);
+            var shirt = EditorKit.Mat("Player_Shirt", new Color(0.58f, 0.70f, 0.86f), 0.3f);
+            var trousers = EditorKit.Mat("Player_Trousers", new Color(0.13f, 0.16f, 0.24f), 0.25f);
+            var shoes = EditorKit.Mat("Player_Shoes", new Color(0.07f, 0.06f, 0.06f), 0.55f);
+            var hair = EditorKit.Mat("Hair_Dark", new Color(0.12f, 0.08f, 0.06f), 0.35f);
+            var belt = EditorKit.Mat("Leather_Belt", new Color(0.18f, 0.11f, 0.07f), 0.45f);
+            var badge = EditorKit.Mat("Badge_White", new Color(0.95f, 0.95f, 0.95f), 0.5f);
+
+            var p = new AvatarParts();
+            p.Root = EditorKit.Pivot("Avatar", parent, Vector3.zero);
+            p.Hips = EditorKit.Pivot("Hips", p.Root, new Vector3(0f, 0.95f, 0f));
+            EditorKit.Part("Pelvis", PrimitiveType.Capsule, p.Hips, new Vector3(0f, -0.02f, 0f), new Vector3(0.34f, 0.11f, 0.22f), trousers);
+            EditorKit.Part("Belt", PrimitiveType.Cylinder, p.Hips, new Vector3(0f, 0.06f, 0f), new Vector3(0.33f, 0.02f, 0.22f), belt);
+
+            p.Spine = EditorKit.Pivot("Spine", p.Hips, new Vector3(0f, 0.08f, 0f));
+            EditorKit.Part("Torso", PrimitiveType.Capsule, p.Spine, new Vector3(0f, 0.24f, 0f), new Vector3(0.38f, 0.27f, 0.23f), shirt);
+            EditorKit.Part("Collar", PrimitiveType.Cylinder, p.Spine, new Vector3(0f, 0.5f, 0f), new Vector3(0.16f, 0.03f, 0.15f), shirt);
+            EditorKit.Part("IDBadge", PrimitiveType.Cube, p.Spine, new Vector3(-0.09f, 0.33f, 0.115f), new Vector3(0.05f, 0.07f, 0.005f), badge);
+            EditorKit.Part("Neck", PrimitiveType.Cylinder, p.Spine, new Vector3(0f, 0.55f, 0f), new Vector3(0.1f, 0.05f, 0.1f), skin);
+
+            p.Head = EditorKit.Pivot("Head", p.Spine, new Vector3(0f, 0.6f, 0f));
+            EditorKit.Part("Skull", PrimitiveType.Sphere, p.Head, new Vector3(0f, 0.12f, 0.01f), new Vector3(0.2f, 0.245f, 0.22f), skin);
+            EditorKit.Part("Hair", PrimitiveType.Sphere, p.Head, new Vector3(0f, 0.18f, -0.01f), new Vector3(0.215f, 0.17f, 0.23f), hair);
+            EditorKit.Part("Nose", PrimitiveType.Cube, p.Head, new Vector3(0f, 0.11f, 0.115f), new Vector3(0.025f, 0.04f, 0.03f), skin);
+            EditorKit.Part("Ear_L", PrimitiveType.Sphere, p.Head, new Vector3(-0.1f, 0.12f, 0f), new Vector3(0.025f, 0.05f, 0.035f), skin);
+            EditorKit.Part("Ear_R", PrimitiveType.Sphere, p.Head, new Vector3(0.1f, 0.12f, 0f), new Vector3(0.025f, 0.05f, 0.035f), skin);
+
+            p.LShoulder = Arm(p.Spine, "L", -1f, shirt, skin, out p.LElbow, out _);
+            p.RShoulder = Arm(p.Spine, "R", 1f, shirt, skin, out p.RElbow, out p.HandMount);
+
+            p.LHip = Leg(p.Hips, "L", -1f, trousers, shoes, out p.LKnee);
+            p.RHip = Leg(p.Hips, "R", 1f, trousers, shoes, out p.RKnee);
+
+            p.Renderers = p.Root.GetComponentsInChildren<Renderer>(true);
+            return p;
+        }
+
+        static Transform Arm(Transform spine, string s, float side, Material shirt, Material skin, out Transform elbow, out Transform handMount)
+        {
+            var shoulder = EditorKit.Pivot(s + "_Shoulder", spine, new Vector3(0.22f * side, 0.45f, 0f));
+            EditorKit.Part(s + "_Deltoid", PrimitiveType.Sphere, shoulder, Vector3.zero, new Vector3(0.12f, 0.12f, 0.12f), shirt);
+            EditorKit.Part(s + "_UpperArm", PrimitiveType.Capsule, shoulder, new Vector3(0f, -0.15f, 0f), new Vector3(0.1f, 0.15f, 0.1f), shirt);
+            elbow = EditorKit.Pivot(s + "_Elbow", shoulder, new Vector3(0f, -0.3f, 0f));
+            EditorKit.Part(s + "_Forearm", PrimitiveType.Capsule, elbow, new Vector3(0f, -0.13f, 0f), new Vector3(0.08f, 0.13f, 0.08f), skin);
+            EditorKit.Part(s + "_Hand", PrimitiveType.Cube, elbow, new Vector3(0f, -0.31f, 0.01f), new Vector3(0.07f, 0.1f, 0.035f), skin);
+            handMount = EditorKit.Pivot(s + "_HandMount", elbow, new Vector3(0f, -0.33f, 0.03f), new Vector3(90f, 0f, 0f));
+            return shoulder;
+        }
+
+        static Transform Leg(Transform hips, string s, float side, Material trousers, Material shoes, out Transform knee)
+        {
+            var hip = EditorKit.Pivot(s + "_Hip", hips, new Vector3(0.1f * side, -0.05f, 0f));
+            EditorKit.Part(s + "_Thigh", PrimitiveType.Capsule, hip, new Vector3(0f, -0.22f, 0f), new Vector3(0.15f, 0.22f, 0.15f), trousers);
+            knee = EditorKit.Pivot(s + "_Knee", hip, new Vector3(0f, -0.44f, 0f));
+            EditorKit.Part(s + "_Shin", PrimitiveType.Capsule, knee, new Vector3(0f, -0.2f, 0f), new Vector3(0.12f, 0.2f, 0.12f), trousers);
+            EditorKit.Part(s + "_Shoe", PrimitiveType.Cube, knee, new Vector3(0f, -0.42f, 0.05f), new Vector3(0.11f, 0.07f, 0.26f), shoes);
+            return hip;
+        }
+    }
+}

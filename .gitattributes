@@ -1,0 +1,8 @@
+* text=auto
+*.png binary
+*.fbx binary
+*.wav binary
+*.ogg binary
+*.exr binary
+Assets/Samples/** linguist-vendored
+"Assets/TextMesh Pro/**" linguist-vendored

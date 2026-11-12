@@ -1,0 +1,122 @@
+using System.Collections.Generic;
+using Project.Core;
+using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
+
+namespace Project.FS.XR
+{
+    /// <summary>
+    /// Adapts XR Interaction Toolkit events (select = grip, activate = trigger) to the shared
+    /// IInteractable logic. Put next to an XRGrabInteractable (grabbable) or XRSimpleInteractable
+    /// (press-only: call point, door handle, AED button).
+    /// </summary>
+    [RequireComponent(typeof(InteractableBehaviour))]
+    public sealed class XRInteractableBridge : MonoBehaviour
+    {
+        sealed class Proxy : IInteractor
+        {
+            public IXRInteractor Source;
+            public InteractorKind Kind => InteractorKind.XRController;
+            public Handedness Hand
+            {
+                get
+                {
+                    switch (Source.handedness)
+                    {
+                        case InteractorHandedness.Left: return Handedness.Left;
+                        case InteractorHandedness.Right: return Handedness.Right;
+                        default: return Handedness.None;
+                    }
+                }
+            }
+            public Transform AttachPoint => Source.transform;
+            public Transform ViewOrigin => Source.transform;
+            public void SendHaptic(float amplitude, float duration)
+            {
+                if (Source is XRBaseInputInteractor input) input.SendHapticImpulse(amplitude, duration);
+            }
+        }
+
+        XRBaseInteractable _xr;
+        InteractableBehaviour _target;
+        readonly Dictionary<IXRInteractor, Proxy> _proxies = new Dictionary<IXRInteractor, Proxy>(4);
+        int _hoverCount;
+
+        void Awake()
+        {
+            _target = GetComponent<InteractableBehaviour>();
+            _xr = GetComponent<XRBaseInteractable>();
+        }
+
+        void OnEnable()
+        {
+            if (_xr == null) return;
+            _xr.selectEntered.AddListener(OnSelectEntered);
+            _xr.selectExited.AddListener(OnSelectExited);
+            _xr.activated.AddListener(OnActivated);
+            _xr.deactivated.AddListener(OnDeactivated);
+            _xr.hoverEntered.AddListener(OnHoverEntered);
+            _xr.hoverExited.AddListener(OnHoverExited);
+        }
+
+        void OnDisable()
+        {
+            if (_xr == null) return;
+            _xr.selectEntered.RemoveListener(OnSelectEntered);
+            _xr.selectExited.RemoveListener(OnSelectExited);
+            _xr.activated.RemoveListener(OnActivated);
+            _xr.deactivated.RemoveListener(OnDeactivated);
+            _xr.hoverEntered.RemoveListener(OnHoverEntered);
+            _xr.hoverExited.RemoveListener(OnHoverExited);
+        }
+
+        Proxy Get(IXRInteractor interactor)
+        {
+            if (!_proxies.TryGetValue(interactor, out var p))
+            {
+                p = new Proxy { Source = interactor };
+                _proxies.Add(interactor, p);
+            }
+            return p;
+        }
+
+        void OnSelectEntered(SelectEnterEventArgs args)
+        {
+            var p = Get(args.interactorObject);
+            if (!_target.CanInteract(p)) return;
+            if (_target.IsGrabbable) _target.GrabStarted(p);
+            else _target.UseStarted(p);
+        }
+
+        void OnSelectExited(SelectExitEventArgs args)
+        {
+            var p = Get(args.interactorObject);
+            if (_target.IsGrabbable) _target.GrabEnded(p);
+            else _target.UseEnded(p);
+        }
+
+        void OnActivated(ActivateEventArgs args)
+        {
+            if (_target.IsGrabbable) _target.UseStarted(Get(args.interactorObject));
+        }
+
+        void OnDeactivated(DeactivateEventArgs args)
+        {
+            if (_target.IsGrabbable) _target.UseEnded(Get(args.interactorObject));
+        }
+
+        void OnHoverEntered(HoverEnterEventArgs args)
+        {
+            _hoverCount++;
+            _target.SetHighlighted(true);
+        }
+
+        void OnHoverExited(HoverExitEventArgs args)
+        {
+            _hoverCount = Mathf.Max(0, _hoverCount - 1);
+            if (_hoverCount == 0) _target.SetHighlighted(false);
+        }
+    }
+}
