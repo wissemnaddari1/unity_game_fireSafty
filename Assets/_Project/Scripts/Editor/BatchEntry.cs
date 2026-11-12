@@ -24,13 +24,22 @@ namespace Project.EditorTools
         });
 
         /// <summary>All builders of every finished phase, in dependency order.</summary>
-        public static void BuildAll() => Run(() =>
+        public static void BuildAll() => Run(BuildEverything);
+
+        [MenuItem("Tools/Build Everything (after Setup 1+2)", priority = 0)]
+        public static void BuildEverything()
         {
             PlayerRigBuilder.Build();
             SandboxSceneBuilder.Build();
-        });
+            FireAssetsBuilder.BuildAll();
+            FireLabSceneBuilder.Build();
+            AssetDatabase.SaveAssets();
+            Debug.Log("[Build] All phase builders finished.");
+        }
 
         public static void CaptureScreensBatch() => Run(CaptureScreens.CaptureAll);
+
+        public static void DiagnoseFire() => Run(FireDiagnostics.Diagnose);
 
         static void Run(Action action)
         {

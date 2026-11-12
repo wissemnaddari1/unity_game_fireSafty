@@ -90,6 +90,11 @@ namespace Project.FS.XR
                 _simulatorInstance = null;
             }
 
+            PlayerLocator.IsVR = vr;
+            PlayerLocator.Head = Head;
+            PlayerLocator.Body = vr ? (xrRoot != null ? xrRoot.transform : transform)
+                                    : (desktopController != null ? desktopController.transform : transform);
+
             DecisionLog.Shared.Add("PLATFORM", vr ? (UsingSimulator ? "VR-Simulator" : "VR") : "Desktop");
             PlatformChanged?.Invoke(Platform);
         }

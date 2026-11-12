@@ -101,6 +101,7 @@ namespace Project.EditorTools
             if (pc != null)
             {
                 pc.supportsHDR = true;
+                pc.supportsCameraDepthTexture = true; // soft particles (smoke) on the PC tier
                 pc.shadowDistance = 45f;
                 pc.renderScale = 1f;
                 EditorUtility.SetDirty(pc);

@@ -4,6 +4,7 @@
     "references": [
         "Project.Core",
         "Project.FS.XR",
+        "Project.Fire",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

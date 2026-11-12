@@ -1,0 +1,17 @@
+{
+    "name": "Project.Fire",
+    "rootNamespace": "Project.Fire",
+    "references": [
+        "Project.Core",
+        "Unity.RenderPipelines.Core.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

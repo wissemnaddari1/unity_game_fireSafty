@@ -4,6 +4,8 @@
     "references": [
         "Project.Core",
         "Project.FS.XR",
+        "Project.Fire",
+        "Unity.RenderPipelines.Universal.Editor",
         "Unity.InputSystem",
         "Unity.Cinemachine",
         "Unity.XR.Interaction.Toolkit",

@@ -42,6 +42,12 @@ namespace Project.EditorTools
             {
                 if (!s.enabled || !File.Exists(s.path)) continue;
                 var scene = EditorSceneManager.OpenScene(s.path, OpenSceneMode.Single);
+                // Edit mode does not simulate particles: pre-warm fire/smoke so captures show them.
+                foreach (var ps in Object.FindObjectsByType<ParticleSystem>())
+                {
+                    if (ps.main.playOnAwake && ps.emission.enabled && ps.emission.rateOverTimeMultiplier > 0f)
+                        ps.Simulate(3f, false, true, true);
+                }
                 foreach (var root in scene.GetRootGameObjects())
                 {
                     foreach (var t in root.GetComponentsInChildren<Transform>(true))
@@ -66,6 +72,7 @@ namespace Project.EditorTools
             cam.farClipPlane = 400f;
             var data = go.AddComponent<UniversalAdditionalCameraData>();
             data.renderPostProcessing = true;
+            data.requiresDepthTexture = true; // soft particles (smoke)
             data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             var rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32) { antiAliasing = 1 };
             cam.targetTexture = rt;
