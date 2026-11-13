@@ -32,10 +32,12 @@ namespace Project.AI
         [SerializeField] float crouchSpeed = 0.9f;
         [SerializeField] float reactionDelay = 1.5f;
         [SerializeField] Transform liftLobby;
+        [SerializeField] SeatAnchor seat;
 
         NavMeshAgent _agent;
         CharacterAnimator _anim;
         CharacterLife _life;
+        Seating _seating;
         float _stateTime;
         float _nextCough;
         int _slot = -1;
@@ -64,6 +66,7 @@ namespace Project.AI
             _agent = GetComponent<NavMeshAgent>();
             _anim = GetComponent<CharacterAnimator>();
             _life = GetComponent<CharacterLife>();
+            _seating = GetComponent<Seating>();
             _home = transform.position;
             _homeRot = transform.rotation;
             _interactableMask = 1 << Mathf.Max(0, LayerMask.NameToLayer("Interactable"));
@@ -104,9 +107,18 @@ namespace Project.AI
         {
             // Seated / standing at the workstation: the agent is parked so chairs do not push it around.
             _agent.enabled = false;
+            if (seat != null && workAction == CharAction.Sit && _seating != null)
+            {
+                _seating.SnapSeated(seat, true);
+                return;
+            }
             transform.SetPositionAndRotation(_home, _homeRot);
             _anim?.SetAction(workAction);
         }
+
+        /// <summary>The chair this person works at (null when standing / not at a desk).</summary>
+        public SeatAnchor Seat => seat;
+        public Seating Seating => _seating;
 
         // ------------------------------------------------------------------ external commands
 
@@ -127,6 +139,7 @@ namespace Project.AI
         public void ForceAtAssembly()
         {
             _scripted = true;
+            _seating?.Release();
             if (_agent.enabled) _agent.enabled = false;
             IsOutside = true;
             Enter(NpcState.AtAssembly);
@@ -135,6 +148,7 @@ namespace Project.AI
         public void SetVictim(bool lyingDown)
         {
             _scripted = true;
+            _seating?.Release();
             personality = NpcPersonality.Victim;
             Enter(NpcState.Incapacitated);
             _anim?.SnapTo(lyingDown ? CharAction.LieDown : CharAction.Sit);
@@ -142,6 +156,7 @@ namespace Project.AI
 
         public void TeleportTo(Vector3 p, float yaw)
         {
+            _seating?.Release();
             _home = p; _homeRot = Quaternion.Euler(0f, yaw, 0f);
             if (_agent.enabled) _agent.Warp(p);
             transform.SetPositionAndRotation(p, _homeRot);
@@ -191,6 +206,7 @@ namespace Project.AI
         void Update()
         {
             if (_anim == null) return;
+            if (_seating != null && _seating.Busy) return; // the seat drives the body while sitting down / standing up
             bool moving = _agent.enabled && !_agent.isStopped;
             _anim.SetSpeed(moving ? _agent.velocity.magnitude : 0f);
             // Look-at: the player when close (being talked to / waiting), otherwise the fire when alerted.
@@ -211,10 +227,33 @@ namespace Project.AI
             if (State == s && _stateTime > 0f) return;
             State = s;
             _stateTime = 0f;
+            // Seated people get up first (stand-up clip, out to the aisle), then do what the new state asks.
+            bool needsFeet = s == NpcState.Waiting || s == NpcState.Frozen || s == NpcState.Evacuating || s == NpcState.Following || s == NpcState.Panicking;
+            if (needsFeet && _seating != null && (_seating.IsSeated || _seating.Busy))
+            {
+                if (_standing == null) _standing = StartCoroutine(StandThenApply());
+            }
+            else Apply(s);
+            StateChanged?.Invoke(this, s);
+        }
+
+        Coroutine _standing;
+
+        System.Collections.IEnumerator StandThenApply()
+        {
+            while (_seating.Busy) yield return null;
+            if (_seating.IsSeated) yield return _seating.StandUp(walkSpeed);
+            _standing = null;
+            Apply(State);
+        }
+
+        void Apply(NpcState s)
+        {
             switch (s)
             {
                 case NpcState.Alerted:
-                    _anim?.SetAction(CharAction.None);
+                    // Seated colleagues stay in their chair while they take in the alarm.
+                    if (_seating == null || !_seating.IsSeated) _anim?.SetAction(CharAction.None);
                     break;
                 case NpcState.Waiting:
                     _anim?.SetAction(CharAction.FoldArms);
@@ -246,7 +285,6 @@ namespace Project.AI
                     _anim?.SetAction(CharAction.LieDown);
                     break;
             }
-            StateChanged?.Invoke(this, s);
         }
 
         void EnableAgent()

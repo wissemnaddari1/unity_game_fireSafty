@@ -39,6 +39,7 @@ namespace Project.EditorTools
         {
             EditorKit.EnsureFolder(Dir);
             EditorKit.EnsureFolder(AnimDir);
+            ConfigureClipImport();
             var controller = BuildController();
             int n = 0;
             foreach (var path in CharacterModels())
@@ -48,6 +49,10 @@ namespace Project.EditorTools
             }
             BuildPlayerAvatar(controller);
             AssetDatabase.SaveAssets();
+            // Facing convention check (root +Z = facing = movement): a turned model or clip fails the build.
+            var facingFails = CharacterFacingValidator.Validate(out var facingReport, out _);
+            Debug.Log(facingReport);
+            if (facingFails.Count > 0) throw new System.Exception("[Facing] " + string.Join("\n", facingFails));
             Debug.Log($"[Characters] Controller + {n} NPC prefabs + player avatar built in {Dir}");
         }
 
@@ -92,12 +97,64 @@ namespace Project.EditorTools
             return d;
         }
 
+        /// <summary>
+        /// The Universal Animation Library is authored facing the other way to the character models; imported with
+        /// "Root Transform Rotation: Based upon Original" every animated body was turned 180 deg from its root (NPCs
+        /// walked and sat backwards, the player ran backwards). ImportedAssetPostprocessor now imports the clips
+        /// based upon body orientation; this re-imports the library when an older import is still in place.
+        /// Guarded by BatchEntry.DiagnoseFacing and the F1 PlayMode test.
+        /// </summary>
+        public static void ConfigureClipImport()
+        {
+            foreach (var src in new[] { UAL1, UAL2 })
+            {
+                var imp = AssetImporter.GetAtPath(src) as ModelImporter;
+                if (imp == null) continue;
+                var clips = imp.clipAnimations;
+                bool current = clips.Length > 0 && !clips[0].keepOriginalOrientation;
+                foreach (var c in clips) if (c.name == "Jog_Fwd_Loop" && Mathf.Abs(c.rotationOffset - 28.4f) > 0.1f) current = false;
+                if (current) continue;
+                AssetDatabase.ImportAsset(src, ImportAssetOptions.ForceUpdate);
+                clips = (AssetImporter.GetAtPath(src) as ModelImporter).clipAnimations;
+                bool ok = clips.Length > 0 && !clips[0].keepOriginalOrientation;
+                if (ok) Debug.Log("[Characters] " + Path.GetFileName(src) + " re-imported: root rotation based upon body orientation.");
+                else Debug.LogError("[Characters] " + Path.GetFileName(src) + ": clip orientation setting did not apply.");
+            }
+        }
+
         static AnimationClip Clip(Dictionary<string, AnimationClip> d, params string[] names)
         {
             foreach (var n in names) if (d.TryGetValue(n, out var c)) return c;
             // A wrong clip on a state is worse than an obvious one: say so (B8: "Death" vs "Death01" made victims lunge).
             if (d.Count > 0) Debug.LogWarning("[Characters] no clip named " + string.Join(" / ", names) + ", using Idle_Loop");
             return d.TryGetValue("Idle_Loop", out var idle) ? idle : d.Values.FirstOrDefault();
+        }
+
+        public static float WalkSpeed = 0.88f, RunSpeed = 3.78f, SprintSpeed = 5.66f, CrouchSpeed = 0.53f;
+
+        /// <summary>
+        /// Ground speed each in-place cycle was animated for, read from the root-motion variant of the library
+        /// (UAL1_Standard_RM.fbx, same clips with the root moving). Blend thresholds at these speeds = no foot sliding.
+        /// </summary>
+        static void MeasureGait(Dictionary<string, AnimationClip> clips)
+        {
+            string rm = UAL1.Replace("UAL1_Standard.fbx", "UAL1_Standard_RM.fbx");
+            float w = 0f, j = 0f, s = 0f;
+            CrouchSpeed = 0.57f;
+            foreach (var o in AssetDatabase.LoadAllAssetsAtPath(rm))
+            {
+                if (!(o is AnimationClip c)) continue;
+                if (c.name == "Walk_Loop") w = c.apparentSpeed;
+                else if (c.name == "Jog_Fwd_Loop") j = c.apparentSpeed;
+                else if (c.name == "Sprint_Loop") s = c.apparentSpeed;
+                else if (c.name == "Crouch_Fwd_Loop" && c.apparentSpeed > 0.2f) CrouchSpeed = c.apparentSpeed;
+            }
+            // On these retargeted characters the planted foot moves slower than the root-motion file reports
+            // (calibrated with the PlayMode control gaits: mid-stance ground speed = 0 at 0.88 and 3.78 m/s).
+            w *= 0.925f; j *= 0.80f; s *= 0.80f; CrouchSpeed *= 0.925f;
+            if (w > 0.5f && j > w + 0.3f && s > j + 0.3f) { WalkSpeed = w; RunSpeed = j; SprintSpeed = s; }
+            else Debug.LogWarning("[Characters] root-motion clips not found (" + rm + "): keeping default gait speeds.");
+            Debug.Log($"[Characters] gait speeds from the root-motion clips: walk {WalkSpeed:0.00}, jog {RunSpeed:0.00}, sprint {SprintSpeed:0.00} m/s");
         }
 
         public static AnimatorController BuildController()
@@ -111,7 +168,6 @@ namespace Project.EditorTools
             ac.AddParameter("Action", AnimatorControllerParameterType.Int);
             ac.AddParameter("Upper", AnimatorControllerParameterType.Int);
             ac.AddParameter("Variant", AnimatorControllerParameterType.Float);
-            ac.AddParameter(new AnimatorControllerParameter { name = "MoveDir", type = AnimatorControllerParameterType.Float, defaultFloat = 1f });
 
             var baseLayer = ac.layers[0];
             baseLayer.iKPass = true;
@@ -119,17 +175,23 @@ namespace Project.EditorTools
 
             // Locomotion (stand): idle / walk / jog / sprint thresholds = clip speeds in m/s (no foot sliding).
             var loco = sm.AddState("Locomotion");
-            loco.motion = Tree(ac, "Loco", new[] { (Clip(clips, "Idle_Loop"), 0f), (Clip(clips, "Walk_Loop"), 1.35f), (Clip(clips, "Jog_Fwd_Loop"), 3.2f), (Clip(clips, "Sprint_Loop"), 5.5f) });
+            // Thresholds = the stride speed measured from each clip (planted foot speed), so feet do not slide.
+            MeasureGait(clips);
+            // A plain walk<->jog blend keeps the walk's stride speed (feet slid ~40 cm/s at 1.35 m/s). Instead the
+            // same cycle is entered at graded playback rates: stride speed = clip speed x rate = movement speed.
+            var gait = new List<(AnimationClip, float, float)> { (Clip(clips, "Idle_Loop"), 0f, 1f) };
+            foreach (float v in new[] { WalkSpeed, 1.1f, 1.35f, 1.65f, 2.0f }) gait.Add((Clip(clips, "Walk_Loop"), v, v / WalkSpeed));
+            foreach (float v in new[] { 2.3f, 2.7f, 3.2f, RunSpeed, 4.4f }) gait.Add((Clip(clips, "Jog_Fwd_Loop"), v, v / RunSpeed));
+            gait.Add((Clip(clips, "Sprint_Loop"), SprintSpeed, 1f));
+            loco.motion = Tree(ac, "Loco", gait.ToArray());
             sm.defaultState = loco;
             var crouch = sm.AddState("Crouch");
-            crouch.motion = Tree(ac, "Crouch", new[] { (Clip(clips, "Crouch_Idle_Loop"), 0f), (Clip(clips, "Crouch_Fwd_Loop"), 1.0f) });
+            crouch.motion = Tree(ac, "Crouch", new[] { (Clip(clips, "Crouch_Idle_Loop"), 0f, 1f), (Clip(clips, "Crouch_Fwd_Loop"), CrouchSpeed, 1f), (Clip(clips, "Crouch_Fwd_Loop"), 0.75f, 0.75f / CrouchSpeed), (Clip(clips, "Crouch_Fwd_Loop"), 1.0f, 1.0f / CrouchSpeed), (Clip(clips, "Crouch_Fwd_Loop"), 1.3f, 1.3f / CrouchSpeed) });
             var crawl = sm.AddState("Crawl");
             crawl.motion = clips.ContainsKey("Crawl_Loop")
-                ? Tree(ac, "Crawl", new[] { (Clip(clips, "Crawl_Loop"), 0.5f) })
-                : Tree(ac, "Crawl", new[] { (Clip(clips, "Crouch_Idle_Loop"), 0f), (Clip(clips, "Crouch_Fwd_Loop"), 0.6f) });
+                ? Tree(ac, "Crawl", new[] { (Clip(clips, "Crawl_Loop"), 0.5f, 1f) })
+                : Tree(ac, "Crawl", new[] { (Clip(clips, "Crouch_Idle_Loop"), 0f, 1f), (Clip(clips, "Crouch_Fwd_Loop"), 0.35f, 0.35f / CrouchSpeed), (Clip(clips, "Crouch_Fwd_Loop"), CrouchSpeed, 1f), (Clip(clips, "Crouch_Fwd_Loop"), 0.8f, 0.8f / CrouchSpeed) });
 
-            // MoveDir (1 forward, -1 backpedal) plays the locomotion cycles in reverse when walking backwards.
-            foreach (var st in new[] { loco, crouch, crawl }) { st.speedParameterActive = true; st.speedParameter = "MoveDir"; }
             Stance(sm, loco, 0); Stance(sm, crouch, 1); Stance(sm, crawl, 2);
 
             // Full-body actions.
@@ -155,6 +217,8 @@ namespace Project.EditorTools
             Action(CharAction.Interact, "Interact");
             Action(CharAction.Cough, "Cough", "Hit_Chest");
             Action(CharAction.FoldArms, "Idle_FoldArms_Loop");
+            Action(CharAction.SitDown, "Sitting_Enter");
+            Action(CharAction.StandUp, "Sitting_Exit");
 
             // Upper-body overlay with avatar mask.
             var mask = UpperMask();
@@ -196,11 +260,15 @@ namespace Project.EditorTools
             t.hasExitTime = false; t.duration = 0.3f; t.canTransitionToSelf = false;
         }
 
-        static BlendTree Tree(AnimatorController ac, string name, (AnimationClip clip, float threshold)[] motions)
+        static BlendTree Tree(AnimatorController ac, string name, (AnimationClip clip, float threshold, float rate)[] motions)
         {
             var bt = new BlendTree { name = name, blendType = BlendTreeType.Simple1D, blendParameter = "Speed", useAutomaticThresholds = false };
             AssetDatabase.AddObjectToAsset(bt, ac);
-            foreach (var (clip, th) in motions) if (clip != null) bt.AddChild(clip, th);
+            foreach (var (clip, th, _) in motions) if (clip != null) bt.AddChild(clip, th);
+            var children = bt.children;
+            int k = 0;
+            foreach (var (clip, _, rate) in motions) if (clip != null) children[k++].timeScale = rate;
+            bt.children = children;
             return bt;
         }
 
@@ -266,8 +334,12 @@ namespace Project.EditorTools
                 var agent = go.AddComponent<NavMeshAgent>();
                 agent.radius = 0.28f / s; agent.height = 1.75f / s; agent.baseOffset = 0f;
                 agent.enabled = false; // NpcAgent enables it once the person leaves the desk
-                go.AddComponent<CharacterAnimator>();
+                var canim = go.AddComponent<CharacterAnimator>();
+                var cso = new SerializedObject(canim);
+                cso.FindProperty("strideScale").floatValue = modelPath.Contains("Woman") ? 1.66f / 1.78f : 1f; // target heights, see Instantiate
+                cso.ApplyModifiedPropertiesWithoutUndo();
                 go.AddComponent<CharacterLife>();
+                go.AddComponent<Seating>();
                 var npc = go.AddComponent<NpcAgent>();
                 EditorKit.SetString(npc, "displayName", name);
                 var talk = go.AddComponent<NpcInteraction>();

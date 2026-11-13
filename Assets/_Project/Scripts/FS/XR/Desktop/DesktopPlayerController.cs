@@ -146,7 +146,6 @@ namespace Project.FS.XR
             LocalMove = raw;
             IsSprinting = allowInput && input.Sprint && StanceRules.CanSprint(Stance) && raw.y > 0.1f;
             float speed = StanceRules.Speed(Stance, IsSprinting) * SpeedMultiplier;
-            if (raw.y < 0f) speed *= Mathf.Lerp(1f, 0.65f, -raw.y);
 
             Quaternion yawRot = Quaternion.Euler(0f, _yaw, 0f);
             Vector3 wish = yawRot * new Vector3(raw.x, 0f, raw.y) * speed;

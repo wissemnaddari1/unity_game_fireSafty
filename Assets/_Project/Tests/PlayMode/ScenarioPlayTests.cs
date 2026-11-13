@@ -50,11 +50,12 @@ namespace Project.Tests
         }
 
         /// <summary>Renders the main camera + every screen-space canvas (switched to camera space) to a PNG.</summary>
-        internal static IEnumerator Shot(string name)
+        internal static IEnumerator Shot(string name, Camera camOverride = null)
         {
             yield return null; // (WaitForEndOfFrame never fires in batch mode)
-            var cam = Camera.main != null ? Camera.main : Object.FindAnyObjectByType<Camera>();
+            var cam = camOverride != null ? camOverride : Camera.main != null ? Camera.main : Object.FindAnyObjectByType<Camera>();
             Assert.IsNotNull(cam, "no camera to capture " + name);
+            bool withUi = camOverride == null;
             // The scene renders first; the overlay canvases then render through a separate UI-only camera on
             // top (clear depth), exactly like the on-screen overlay (world objects never cover the HUD).
             var uiGo = new GameObject("~ShotUICam");
@@ -64,7 +65,7 @@ namespace Project.Tests
             ui.cullingMask = 1 << 5;
             var uiData = uiGo.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
             uiData.renderPostProcessing = false;
-            var canvases = Object.FindObjectsByType<Canvas>();
+            var canvases = withUi ? Object.FindObjectsByType<Canvas>() : new Canvas[0];
             var changed = new System.Collections.Generic.List<(Canvas c, int layer)>();
             foreach (var c in canvases)
                 if (c.renderMode == RenderMode.ScreenSpaceOverlay && c.gameObject.activeInHierarchy)
@@ -165,6 +166,34 @@ namespace Project.Tests
                 fs.ApplyAgent(bin.FirstNode, ExtinguishingAgent.Water, 0.15f, 1f);
                 yield return new WaitForSeconds(0.1f);
             }
+            // Bodies must face the way people walk (clips once turned every body 180 deg from its root).
+            float t0 = 0f;
+            NpcAgent walker = null;
+            while (walker == null && t0 < 10f)
+            {
+                foreach (var a in EvacuationRegistry.All)
+                {
+                    var ag = a.GetComponent<UnityEngine.AI.NavMeshAgent>();
+                    if (ag != null && ag.enabled && ag.velocity.magnitude > 0.8f) { walker = a; break; }
+                }
+                t0 += Time.deltaTime;
+                yield return null;
+            }
+            Assert.IsNotNull(walker, "nobody started to evacuate");
+            yield return new WaitForSeconds(0.5f);
+            var wa = walker.GetComponent<CharacterAnimator>().Animator;
+            Vector3 shoulders = wa.GetBoneTransform(HumanBodyBones.RightUpperArm).position - wa.GetBoneTransform(HumanBodyBones.LeftUpperArm).position;
+            Vector3 bodyFwd = Vector3.Cross(shoulders, Vector3.up); bodyFwd.y = 0f;
+            Vector3 vel = walker.GetComponent<UnityEngine.AI.NavMeshAgent>().velocity; vel.y = 0f;
+            Assert.Greater(Vector3.Dot(bodyFwd.normalized, vel.normalized), 0.3f, walker.name + " walks backwards (body " + bodyFwd + " vs velocity " + vel + ")");
+            // Third-person view for the report screenshots.
+            var switcher = Object.FindAnyObjectByType<CameraModeSwitcher>();
+            switcher.State.Toggle();
+            Time.timeScale = 1f;
+            yield return new WaitForSeconds(1.0f);
+            yield return Shot("F1_ThirdPerson");
+            switcher.State.Toggle();
+            Time.timeScale = 3f;
             // Guide the colleagues who wait / freeze, then everyone to the assembly point.
             foreach (var a in EvacuationRegistry.All)
                 if (a.Personality == NpcPersonality.Guideable || a.Personality == NpcPersonality.Freezer) a.Instruct(null, false);
@@ -172,7 +201,11 @@ namespace Project.Tests
             PlayerModeController.Instance.Warp(ap.transform.position + new Vector3(0f, 0f, 2.5f), 180f);
             yield return Until(() => r.Phase == ScenarioPhase.Completed || r.Phase == ScenarioPhase.Failed, 150f);
             Time.timeScale = 1f;
-            Assert.AreEqual(ScenarioPhase.Completed, r.Phase, "F1 not completed: " + r.FailReason + " step " + r.CurrentStep);
+            var who = new System.Text.StringBuilder();
+            foreach (var a in EvacuationRegistry.All)
+                who.Append(" | ").Append(a.name).Append(' ').Append(a.State).Append(a.IsOutside ? " outside " : " inside ").Append(a.transform.position.ToString("F1"))
+                   .Append(a.Seating != null && a.Seating.IsSeated ? " seated" : a.Seating != null && a.Seating.Busy ? " standing-up" : "");
+            Assert.AreEqual(ScenarioPhase.Completed, r.Phase, "F1 not completed: " + r.FailReason + " step " + r.CurrentStep + who);
             yield return new WaitForSeconds(0.5f);
             var ev = EvaluationController.Instance;
             Assert.IsNotNull(ev.LastReport, "no report");

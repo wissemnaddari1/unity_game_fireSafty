@@ -86,6 +86,7 @@ namespace Project.EditorTools
             Systems(doors);
             Lighting();
             NavMesh();
+            Seats();
             Anchors();
             Npcs();
             Directory();
@@ -93,6 +94,9 @@ namespace Project.EditorTools
             FirstAidSystems();
             Player();
             CapturePoints();
+            var seatFails = SeatValidator.ValidateChairs(true);
+            if (seatFails.Count > 0) throw new System.Exception("[Seats] " + seatFails.Count + " wrong chair(s):\n" + string.Join("\n", seatFails));
+            Debug.Log("[Seats] " + s_Seats.Count + " seat anchors valid.");
 
             EditorKit.EnsureFolder("Assets/_Project/Scenes");
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -103,7 +107,7 @@ namespace Project.EditorTools
 
         static void Reset()
         {
-            s_AnchorList.Clear(); s_Exits.Clear(); s_Rooms.Clear(); s_Probes.Clear();
+            s_AnchorList.Clear(); s_Exits.Clear(); s_Rooms.Clear(); s_Probes.Clear(); s_Seats.Clear(); s_PendingSeats.Clear();
             s_CircuitLights.Clear(); s_CircuitLamps.Clear(); s_Emergency.Clear();
         }
 
@@ -397,7 +401,86 @@ namespace Project.EditorTools
         // ================================================================== furniture helpers
 
         static GameObject K(string id, Vector3 pos, float yaw, float size, bool byLength = false, bool drop = true, bool collider = true)
-            => RoomKit.Prop(s_Props, RoomKit.KenneyPath(id), pos, yaw, size, byLength, drop, collider);
+        {
+            var go = RoomKit.Prop(s_Props, RoomKit.KenneyPath(id), pos, yaw, size, byLength, drop, collider);
+            if (collider && (id.StartsWith("desk") || id.StartsWith("table"))) SeatBuilder.UseMeshColliders(go);
+            return go;
+        }
+
+        /// <summary>
+        /// Lateral offset (desk local X) of the middle of the widest free span under the desk on the sitter's side,
+        /// from the desk triangles (legs, side panels and drawer units below the top occupy their X extent).
+        /// </summary>
+        static float KneeOffset(GameObject desk, Vector3 pos, Quaternion rot)
+        {
+            if (desk == null) return 0f;
+            var b = RoomKit.Bounds(desk);
+            float top = b.max.y, floor = b.min.y;
+            var inv = Quaternion.Inverse(rot);
+            const int Bins = 96; const float Half = 0.9f;
+            var occupied = new bool[Bins];
+            float xMin = float.MaxValue, xMax = float.MinValue;
+            foreach (var mf in desk.GetComponentsInChildren<MeshFilter>())
+            {
+                var m = mf.sharedMesh;
+                if (m == null) continue;
+                var vs = m.vertices; var ts = m.triangles;
+                var w = new Vector3[vs.Length];
+                for (int k = 0; k < vs.Length; k++) { w[k] = inv * (mf.transform.TransformPoint(vs[k]) - pos); w[k].y += pos.y; xMin = Mathf.Min(xMin, w[k].x); xMax = Mathf.Max(xMax, w[k].x); }
+                for (int t = 0; t < ts.Length; t += 3)
+                {
+                    Vector3 p0 = w[ts[t]], p1 = w[ts[t + 1]], p2 = w[ts[t + 2]];
+                    float yLo = Mathf.Min(p0.y, Mathf.Min(p1.y, p2.y)), yHi = Mathf.Max(p0.y, Mathf.Max(p1.y, p2.y));
+                    float zLo = Mathf.Min(p0.z, Mathf.Min(p1.z, p2.z)), zHi = Mathf.Max(p0.z, Mathf.Max(p1.z, p2.z));
+                    // Only geometry in the leg zone (below the top slab, above the feet) on the sitter's half (local -Z).
+                    if (yLo > top - 0.14f || yHi < floor + 0.2f || zLo > -0.03f) continue;
+                    float x0 = Mathf.Min(p0.x, Mathf.Min(p1.x, p2.x)), x1 = Mathf.Max(p0.x, Mathf.Max(p1.x, p2.x));
+                    int a0 = Mathf.Clamp(Mathf.FloorToInt((x0 + Half) / (2f * Half) * Bins), 0, Bins - 1), a1 = Mathf.Clamp(Mathf.FloorToInt((x1 + Half) / (2f * Half) * Bins), 0, Bins - 1);
+                    for (int k = a0; k <= a1; k++) occupied[k] = true;
+                }
+            }
+            float binW = 2f * Half / Bins, bestLen = 0f, bestMid = 0f;
+            int start = -1;
+            for (int k = 0; k <= Bins; k++)
+            {
+                float x = -Half + (k + 0.5f) * binW;
+                bool free = k < Bins && !occupied[k] && x > xMin && x < xMax;
+                if (free && start < 0) start = k;
+                if (!free && start >= 0)
+                {
+                    float len = (k - start) * binW;
+                    if (len > bestLen) { bestLen = len; bestMid = -Half + (start + k) * 0.5f * binW; }
+                    start = -1;
+                }
+            }
+            Debug.Log("[Seats] desk at " + pos.ToString("F1") + ": knee space " + bestLen.ToString("0.00") + " m, sitter offset " + bestMid.ToString("0.00"));
+            return bestLen >= 0.45f ? bestMid : 0f;
+        }
+
+        static readonly List<SeatAnchor> s_Seats = new List<SeatAnchor>();
+
+        /// <summary>A chair with its SeatAnchor (derived from the chair mesh), facing its desk / table when given.</summary>
+        static GameObject Chair(string id, Vector3 pos, float yaw, float size, GameObject desk = null, GameObject keyboard = null)
+        {
+            var c = K(id, pos, yaw, size);
+            if (c != null) s_PendingSeats.Add((c, desk, keyboard));
+            return c;
+        }
+
+        static readonly List<(GameObject chair, GameObject desk, GameObject keyboard)> s_PendingSeats = new List<(GameObject, GameObject, GameObject)>();
+
+        /// <summary>Seat anchors, once the NavMesh exists (stand points are checked against it).</summary>
+        static void Seats()
+        {
+            int decorative = 0;
+            foreach (var (chair, desk, keyboard) in s_PendingSeats)
+            {
+                var seat = SeatBuilder.Create(chair, desk != null ? desk.transform : null, keyboard != null ? keyboard.transform : null);
+                if (seat != null) s_Seats.Add(seat); else decorative++;
+            }
+            Debug.Log("[Seats] " + s_Seats.Count + " seat anchors, " + decorative + " decorative chair(s) without one.");
+            s_PendingSeats.Clear();
+        }
 
         static GameObject PH(string id, Vector3 pos, float yaw, float size, bool byLength = false)
             => RoomKit.Prop(s_Props, RoomKit.PolyHavenPath(id), pos, yaw, size, byLength);
@@ -420,16 +503,19 @@ namespace Project.EditorTools
             Burnable(desk, "Wood", 25f, room);
             Physics.SyncTransforms();
             float top = desk != null ? RoomKit.Bounds(desk).max.y : 0.75f;
+            // Sitter, chair, keyboard and screen are centred on the knee space (not on the desk centre).
+            float knee = KneeOffset(desk, pos, rot);
+            pos += rot * new Vector3(knee, 0f, 0f);
             Vector3 back = rot * new Vector3(0f, 0f, 0.18f);
             var screen = K("computerScreen", pos + back + Vector3.up * (top + 0.02f), yaw, 0.42f, false, false, false);
             if (screen != null) SetScreenOn(screen);
-            K("computerKeyboard", pos + rot * new Vector3(0f, 0f, -0.12f) + Vector3.up * (top + 0.005f), yaw, 0.42f, true, false, false);
+            var keyboard = K("computerKeyboard", pos + rot * new Vector3(0f, 0f, -0.12f) + Vector3.up * (top + 0.005f), yaw, 0.42f, true, false, false);
             K("computerMouse", pos + rot * new Vector3(0.3f, 0f, -0.12f) + Vector3.up * (top + 0.005f), yaw, 0.1f, true, false, false);
             if (idx % 3 == 0) K("laptop", pos + rot * new Vector3(-0.45f, 0f, 0f) + Vector3.up * (top + 0.005f), yaw - 20f, 0.33f, true, false, false);
             if (idx % 2 == 0) K("books", pos + rot * new Vector3(0.52f, 0f, 0.15f) + Vector3.up * (top + 0.005f), yaw, 0.28f, true, false, false);
             // Papers (fuel load) on the desk.
             var papers = EditorKit.Part("Papers", PrimitiveType.Cube, s_Props, pos + rot * new Vector3(-0.2f, 0f, -0.05f) + Vector3.up * (top + 0.012f), new Vector3(0.3f, 0.02f, 0.21f), _paperMat, new Vector3(0f, yaw + 8f, 0f));
-            var chair = K("chairDesk", pos + rot * new Vector3(0f, 0f, -0.75f), yaw + 180f, 1.0f);
+            var chair = Chair("chairDesk", pos + rot * new Vector3(0f, 0f, -0.75f), yaw + 180f, 1.0f, desk, keyboard);
             Burnable(chair, "Upholstery", 8f, room);
             return desk;
         }
@@ -494,7 +580,7 @@ namespace Project.EditorTools
             var desk = K("deskCorner", new Vector3(5.6f, 0f, 3.2f), 180f, 1.8f, true);
             Burnable(desk, "Wood", 30f, rReception);
             K("desk", new Vector3(4.2f, 0f, 3.6f), 180f, 1.4f, true);
-            K("chairDesk", new Vector3(5.2f, 0f, 4.3f), 0f, 1.0f);
+            Chair("chairDesk", new Vector3(5.2f, 0f, 4.3f), 0f, 1.0f, desk);
             var scr = K("computerScreen", new Vector3(5.4f, 0.78f, 3.45f), 180f, 0.42f, false, false, false); if (scr != null) SetScreenOn(scr);
             K("computerKeyboard", new Vector3(5.4f, 0.77f, 3.7f), 180f, 0.42f, true, false, false);
             K("radio", new Vector3(4.0f, 0.77f, 3.5f), 0f, 0.2f, true, false, false);
@@ -618,11 +704,11 @@ namespace Project.EditorTools
             printer.AddComponent<BoxCollider>().size = new Vector3(0.6f, 1.0f, 0.65f);
             Burnable(printer, "Electrical", 15f, rOffice, 1);
             // Meeting corner.
-            K("tableRound", new Vector3(20.3f, 0f, 1.6f), 0f, 1.1f, true);
+            var roundTable = K("tableRound", new Vector3(20.3f, 0f, 1.6f), 0f, 1.1f, true);
             for (int k = 0; k < 4; k++)
             {
                 float a = k * 90f;
-                K("chairModernCushion", new Vector3(20.3f, 0f, 1.6f) + Quaternion.Euler(0f, a, 0f) * new Vector3(0f, 0f, 0.85f), a, 0.85f);
+                Chair("chairModernCushion", new Vector3(20.3f, 0f, 1.6f) + Quaternion.Euler(0f, a, 0f) * new Vector3(0f, 0f, 0.85f), a, 0.85f, roundTable);
             }
             K("pottedPlant", new Vector3(21.5f, 0f, 0.6f), 0f, 1.4f);
             K("pottedPlant", new Vector3(8.6f, 0f, 6.4f), 0f, 1.2f);
@@ -702,7 +788,7 @@ namespace Project.EditorTools
                 for (int s = 0; s < 4; s++)
                 {
                     Vector3 off = new Vector3(s < 2 ? -0.45f : 0.45f, 0f, s % 2 == 0 ? -0.65f : 0.65f);
-                    K("chair", c + off, s % 2 == 0 ? 180f : 0f, 0.9f);
+                    Chair("chair", c + off, s % 2 == 0 ? 180f : 0f, 0.9f, table);
                 }
                 K("plantSmall1", c + Vector3.up * 0.8f, 0f, 0.25f, false, false, false);
             }
@@ -719,9 +805,9 @@ namespace Project.EditorTools
             Burnable(table, "Wood", 40f, rMeeting);
             for (int s = 0; s < 8; s++)
             {
-                float zz = 11.6f + (s % 4) * 0.75f;
+                float zz = 11.35f + (s % 4) * 0.9f;   // 0.9 m apart: room to get in and out
                 float xx = s < 4 ? 2.6f : 4.4f;
-                K("chairModernCushion", new Vector3(xx, 0f, zz), s < 4 ? -90f : 90f, 0.85f);
+                Chair("chairModernCushion", new Vector3(xx, 0f, zz), s < 4 ? -90f : 90f, 0.85f, table);
             }
             K("televisionModern", new Vector3(3.5f, 1.4f, 15.8f), 0f, 1.4f, true, false, false);
             Whiteboard(new Vector3(0.18f, 1.5f, 12.7f), 90f, 2.2f);
@@ -769,10 +855,10 @@ namespace Project.EditorTools
             var tray = EditorKit.Mat("Bld_CableTray", new Color(0.6f, 0.6f, 0.62f), 0.5f, 0.8f);
             RoomKit.Slab(s_Props, "CableTray", new Vector3(9f, 2.55f, 12.6f), new Vector3(0.3f, 0.06f, 6.0f), tray, 1f, false);
             RoomKit.Slab(s_Props, "Cables", new Vector3(9f, 2.6f, 12.6f), new Vector3(0.22f, 0.05f, 5.9f), _rubber, 1f, false);
-            K("desk", new Vector3(9.6f, 0f, 15.45f), 0f, 1.2f, true);
+            var smallDesk = K("desk", new Vector3(9.6f, 0f, 15.45f), 0f, 1.2f, true);
             K("laptop", new Vector3(9.4f, 0.75f, 15.45f), -10f, 0.33f, true, false, false);
             K("radio", new Vector3(10.0f, 0.75f, 15.5f), 0f, 0.2f, true, false, false);
-            K("chairDesk", new Vector3(9.6f, 0f, 14.7f), 180f, 1.0f);
+            Chair("chairDesk", new Vector3(9.6f, 0f, 14.7f), 180f, 1.0f, smallDesk);
             K("bookcaseOpen", new Vector3(10.6f, 0f, 10.2f), 90f, 1.8f);
             K("cardboardBoxClosed", new Vector3(10.6f, 1.25f, 10.2f), 0f, 0.3f, false, false);
             K("cardboardBoxOpen", new Vector3(10.6f, 0.65f, 10.2f), 20f, 0.28f, false, false);
@@ -813,7 +899,7 @@ namespace Project.EditorTools
                 var box = PH("cardboard_box_01", new Vector3(11.5f + (k % 5) * 1.1f, 0f, 15.2f + (k / 5) * -0.5f), k * 17f, 0.35f);
                 Burnable(box, "Paper", 8f, rArchive);
             }
-            K("chair", new Vector3(16.3f, 0f, 10.0f), 30f, 0.9f);
+            Chair("chair", new Vector3(16.3f, 0f, 10.0f), 30f, 0.9f);
             K("desk", new Vector3(16.2f, 0f, 10.5f), -90f, 1.2f, true);
             K("lampSquareTable", new Vector3(16.3f, 0.75f, 10.8f), 0f, 0.4f, false, false, false);
             TextKitSign(s_Env, "ArchiveDoorSign", "ARCHIVES", new Vector3(14.0f, 2.25f, 9.31f), Vector3.zero, 0.04f, new Color(0.1f, 0.1f, 0.1f), 1.2f);
@@ -835,9 +921,9 @@ namespace Project.EditorTools
 
         static void FurnishCopyRoom()
         {
-            K("desk", new Vector3(28.0f, 0f, 15.2f), 0f, 1.4f, true);
+            var archiveDesk = K("desk", new Vector3(28.0f, 0f, 15.2f), 0f, 1.4f, true);
             var scr = K("computerScreen", new Vector3(28.0f, 0.78f, 15.4f), 0f, 0.42f, false, false, false); if (scr != null) SetScreenOn(scr);
-            K("chairDesk", new Vector3(28.0f, 0f, 14.4f), 180f, 1.0f);
+            Chair("chairDesk", new Vector3(28.0f, 0f, 14.4f), 180f, 1.0f, archiveDesk);
             K("bookcaseClosedDoors", new Vector3(29.5f, 0f, 12.0f), 90f, 1.9f);
             K("bookcaseClosedDoors", new Vector3(29.5f, 0f, 13.0f), 90f, 1.9f);
             for (int k = 0; k < 4; k++) K("cardboardBoxClosed", new Vector3(26.6f, 0f, 11.0f + k * 0.5f), k * 20f, 0.38f);
@@ -1380,9 +1466,13 @@ namespace Project.EditorTools
 
         /// <summary>Twelve colleagues with mixed evacuation behaviour (cooperative majority, one guideable,
         /// one freezer, one panicker per area) at desks, kitchen, reception, meeting room and copy room.</summary>
+        static readonly HashSet<SeatAnchor> s_TakenSeats = new HashSet<SeatAnchor>();
+
         static void Npcs()
         {
             var root = Child(s_Root, "People");
+            s_TakenSeats.Clear();
+            Child(s_Systems, "DebugGizmos").gameObject.AddComponent<CharacterDebugGizmos>();
             var lift = Anchor("LiftLobby", new Vector3(1.2f, 0f, 1.4f), -90f);
             var spots = new List<(Vector3 pos, float yaw, CharAction act, NpcPersonality pers)>
             {
@@ -1407,12 +1497,27 @@ namespace Project.EditorTools
                 go.name = "NPC_" + s_Names[i];
                 go.transform.SetPositionAndRotation(spots[i].pos, Quaternion.Euler(0f, spots[i].yaw, 0f));
                 var npc = go.GetComponent<NpcAgent>();
+                SeatAnchor seat = null;
+                if (spots[i].act == CharAction.Sit)
+                {
+                    float best = 1.1f;
+                    foreach (var sa in s_Seats)
+                    {
+                        Vector3 d = sa.transform.position - spots[i].pos; d.y = 0f;
+                        if (d.magnitude < best && !s_TakenSeats.Contains(sa)) { best = d.magnitude; seat = sa; }
+                    }
+                    if (seat == null) throw new System.Exception("[Seats] no chair within 1.1 m for seated NPC " + s_Names[i] + " at " + spots[i].pos);
+                    s_TakenSeats.Add(seat);
+                    Vector3 f = seat.transform.forward; f.y = 0f;
+                    go.transform.SetPositionAndRotation(new Vector3(seat.transform.position.x, seat.Stand.position.y, seat.transform.position.z), Quaternion.LookRotation(f));
+                }
                 EditorKit.SetString(npc, "displayName", s_Names[i]);
                 var so = new SerializedObject(npc);
                 so.FindProperty("personality").enumValueIndex = (int)spots[i].pers;
                 so.FindProperty("workAction").intValue = (int)spots[i].act;
                 so.FindProperty("reactionDelay").floatValue = 1f + (i * 0.37f) % 2.5f;
                 so.FindProperty("liftLobby").objectReferenceValue = lift;
+                so.FindProperty("seat").objectReferenceValue = seat;
                 so.ApplyModifiedPropertiesWithoutUndo();
                 var talk = go.GetComponent<NpcInteraction>();
                 if (talk != null) EditorKit.SetString(talk, "displayName", s_Names[i]);

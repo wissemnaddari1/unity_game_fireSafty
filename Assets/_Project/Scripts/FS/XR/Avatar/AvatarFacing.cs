@@ -24,8 +24,6 @@ namespace Project.FS.XR
         /// <summary>-1..1 signed turn rate for the animator (turn-in-place clips).</summary>
         public float TurnSignal { get; private set; }
         public bool IsAiming => interactor != null && interactor.Held != null;
-        /// <summary>Third person, moving mostly backwards: body keeps the camera heading, legs play in reverse.</summary>
-        public bool Backpedal { get; private set; }
 
         void Start() => _bodyYaw = controller != null ? controller.Yaw : transform.eulerAngles.y;
 
@@ -37,10 +35,8 @@ namespace Project.FS.XR
             float target = _bodyYaw;
             float speed = turnSpeed;
             bool fp = cameraMode == null || cameraMode.View == ViewMode.FirstPerson;
-            Vector2 lm = controller.LocalMove;
-            Backpedal = !fp && controller.PlanarSpeed > 0.15f && lm.y < -0.3f && Mathf.Abs(lm.x) < -lm.y;
 
-            if (fp || IsAiming || Backpedal)
+            if (fp || IsAiming)
             {
                 target = camYaw;
                 _turningInPlace = false;

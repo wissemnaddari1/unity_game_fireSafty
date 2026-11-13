@@ -70,6 +70,11 @@ namespace Project.EditorTools
             }
         }
 
+        static readonly System.Collections.Generic.Dictionary<string, float> s_ClipYawOffset = new System.Collections.Generic.Dictionary<string, float>
+        {
+            { "Walk_Loop", 7.4f }, { "Jog_Fwd_Loop", 28.4f }, { "Sprint_Loop", 19.9f }, // + = turns the body back toward root +Z
+        };
+
         void OnPreprocessAnimation()
         {
             if (!assetPath.StartsWith(ImportedRoot) || !IsHumanoidSource(assetPath)) return;
@@ -103,7 +108,12 @@ namespace Project.EditorTools
                     if (bar >= 0) clip.name = clip.name.Substring(bar + 1);
                     clip.loopTime = clip.name.IndexOf("Loop", StringComparison.OrdinalIgnoreCase) >= 0;
                     clip.lockRootRotation = !rootMotionFile;
-                    clip.keepOriginalOrientation = true;
+                    // Body orientation, not Original: the library is authored facing the other way to the models,
+                    // and "Original" turned every animated body 180 deg from its root (NPCs walked and sat backwards).
+                    clip.keepOriginalOrientation = false;
+                    // Locomotion cycles whose average body yaw is off their start frame (measured over a full cycle
+                    // with BatchEntry.DiagnoseClipYaw): offset so the average body faces the travel direction.
+                    if (s_ClipYawOffset.TryGetValue(clip.name, out float yawOffset)) clip.rotationOffset = yawOffset;
                     clip.lockRootHeightY = true;
                     clip.keepOriginalPositionY = true;
                     clip.lockRootPositionXZ = !rootMotionFile;

@@ -11,7 +11,8 @@
         "Project.FS.Scenario",
         "Project.FS.Environment",
         "Project.AI",
-        "Project.FirstAid"
+        "Project.FirstAid",
+        "Project.Editor"
     ],
     "includePlatforms": [
         "Editor"

@@ -379,6 +379,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Project.AI::Project.AI.CharacterAnimator
   lookWeight: 0.7
   lookBodyWeight: 0.15
+  strideScale: 1
 --- !u!114 &655589679703694638
 MonoBehaviour:
   m_ObjectHideFlags: 0

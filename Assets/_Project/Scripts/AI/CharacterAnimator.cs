@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Project.AI
 {
     /// <summary>Full-body actions of the shared humanoid controller (Base layer).</summary>
-    public enum CharAction { None = 0, Sit = 1, Kneel = 2, LieDown = 3, Frozen = 4, Talk = 5, Phone = 6, Carry = 7, CPR = 8, Interact = 9, Cough = 10, FoldArms = 11 }
+    public enum CharAction { None = 0, Sit = 1, Kneel = 2, LieDown = 3, Frozen = 4, Talk = 5, Phone = 6, Carry = 7, CPR = 8, Interact = 9, Cough = 10, FoldArms = 11, SitDown = 12, StandUp = 13 }
 
     /// <summary>Upper-body overlays (masked layer): arms/torso while the legs keep walking.</summary>
     public enum UpperAction { None = 0, AimExtinguisher = 1, Carry = 2, Cough = 3, Phone = 4, Point = 5 }
@@ -22,10 +22,12 @@ namespace Project.AI
         static readonly int s_Action = Animator.StringToHash("Action");
         static readonly int s_Upper = Animator.StringToHash("Upper");
         static readonly int s_Variant = Animator.StringToHash("Variant");
-        static readonly int s_MoveDir = Animator.StringToHash("MoveDir");
 
         [SerializeField] float lookWeight = 0.7f;
         [SerializeField] float lookBodyWeight = 0.15f;
+        [Tooltip("Leg length relative to the 1.78 m reference character: shorter people take more steps for the same speed.")]
+        [SerializeField] float strideScale = 1f;
+
 
         Animator _anim;
         float _speed;
@@ -34,6 +36,8 @@ namespace Project.AI
         bool _hasLook;
         Vector3? _leftHandTarget, _rightHandTarget;
         float _handIkWeight;
+        float? _floorY;
+        float _ankleL = 0.08f, _ankleR = 0.08f;
 
         public Animator Animator => _anim;
         public CharAction Action { get; private set; }
@@ -45,19 +49,24 @@ namespace Project.AI
         {
             _anim = GetComponent<Animator>();
             _anim.applyRootMotion = false;
-            // Crowd variation: tiny tempo + phase differences so nobody moves in lockstep.
-            _anim.speed = Random.Range(0.93f, 1.07f);
+            // Crowd variation by cycle phase only: a random playback tempo made strides disagree with the agent
+            // speed (feet sliding up to ~10 cm/s), so the Speed blend tree runs at the real clip speeds.
             _anim.SetFloat(s_Variant, Random.value);
+            // Bind pose (before the first evaluation): ankle heights above the soles, for planting the feet.
+            if (_anim.isHuman)
+            {
+                var lf = _anim.GetBoneTransform(HumanBodyBones.LeftFoot);
+                var rf = _anim.GetBoneTransform(HumanBodyBones.RightFoot);
+                if (lf != null) _ankleL = Mathf.Clamp(lf.position.y - transform.position.y, 0.03f, 0.2f);
+                if (rf != null) _ankleR = Mathf.Clamp(rf.position.y - transform.position.y, 0.03f, 0.2f);
+            }
         }
 
         public void SetSpeed(float metresPerSecond)
         {
             _speed = Mathf.Lerp(_speed, metresPerSecond, 0.35f);
-            _anim.SetFloat(s_Speed, _speed);
+            _anim.SetFloat(s_Speed, _speed / Mathf.Max(0.5f, strideScale));
         }
-
-        /// <summary>1 = forward, -1 = walking backwards (locomotion cycles play in reverse).</summary>
-        public void SetMoveDirection(float dir) => _anim.SetFloat(s_MoveDir, dir);
 
         public void SetStance(int stance)
         {
@@ -87,6 +96,9 @@ namespace Project.AI
             _anim.SetInteger(s_Upper, (int)u);
         }
 
+        /// <summary>Plant both feet on a floor height (seated); null = animation only.</summary>
+        public void PlantFeet(float? floorY) => _floorY = floorY;
+
         /// <summary>Look at a world point (smoothly blends in); pass null to release.</summary>
         public void LookAt(Vector3? target)
         {
@@ -114,6 +126,17 @@ namespace Project.AI
             if (_lookBlend > 0f) _anim.SetLookAtPosition(_lookTarget);
             SetHand(AvatarIKGoal.LeftHand, _leftHandTarget);
             SetHand(AvatarIKGoal.RightHand, _rightHandTarget);
+            SetFoot(AvatarIKGoal.LeftFoot, _ankleL);
+            SetFoot(AvatarIKGoal.RightFoot, _ankleR);
+        }
+
+        void SetFoot(AvatarIKGoal goal, float ankle)
+        {
+            if (!_floorY.HasValue) { _anim.SetIKPositionWeight(goal, 0f); return; }
+            Vector3 p = _anim.GetIKPosition(goal);
+            p.y = _floorY.Value + ankle;
+            _anim.SetIKPosition(goal, p);
+            _anim.SetIKPositionWeight(goal, 1f);
         }
 
         void SetHand(AvatarIKGoal goal, Vector3? target)

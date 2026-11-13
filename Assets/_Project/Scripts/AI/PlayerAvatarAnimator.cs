@@ -19,7 +19,6 @@ namespace Project.AI
         [SerializeField] TwoBoneIKConstraint leftHandIK;
         [SerializeField] Transform leftHandTarget;
 
-        AvatarFacing _facing;
         float _ikWeight;
         Transform _offHand;
         InteractableBehaviour _lastHeld;
@@ -27,9 +26,7 @@ namespace Project.AI
         void Update()
         {
             if (character == null || controller == null) return;
-            if (_facing == null) _facing = GetComponent<AvatarFacing>();
             character.SetSpeed(controller.PlanarSpeed);
-            character.SetMoveDirection(_facing != null && _facing.Backpedal ? -1f : 1f);
             character.SetStance((int)controller.Stance);
 
             var held = interactor != null ? interactor.HeldBehaviour : null;

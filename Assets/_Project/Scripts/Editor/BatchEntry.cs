@@ -76,6 +76,129 @@ namespace Project.EditorTools
             BuildingBuilder.Build();
         });
 
+        /// <summary>Which way does each character's body face (shoulder line) vs its root, in bind pose / walk / sit.</summary>
+        public static void DiagnoseFacing() => Run(() =>
+        {
+            Vector3 Facing(Animator a)
+            {
+                var l = a.GetBoneTransform(HumanBodyBones.LeftUpperArm).position;
+                var r = a.GetBoneTransform(HumanBodyBones.RightUpperArm).position;
+                var f = Vector3.Cross(r - l, Vector3.up); f.y = 0f;
+                return f.normalized;
+            }
+            var names = new System.Collections.Generic.List<string>(CharacterBuilder.Cast);
+            foreach (var name in names)
+            {
+                var prefab = CharacterBuilder.NpcPrefab(name);
+                if (prefab == null) continue;
+                var inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+                inst.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                var a = inst.GetComponentInChildren<Animator>();
+                a.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                string s = "[Facing] " + name + " animatorOn=" + a.gameObject.name + " childRot=" + a.transform.localEulerAngles + " bind=" + Facing(a);
+                a.Rebind(); a.Update(0f);
+                a.SetFloat("Speed", 1.35f); a.Update(0.2f); a.Update(0.2f);
+                s += " walk=" + Facing(a) + " body=" + (a.bodyRotation * Vector3.forward);
+                a.SetInteger("Action", 1); a.Update(0.5f); a.Update(0.5f);
+                s += " sit=" + Facing(a);
+                Debug.Log(s);
+                UnityEngine.Object.DestroyImmediate(inst);
+            }
+            var rig = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Player/PlayerRig.prefab");
+            if (rig != null)
+            {
+                var inst = (GameObject)PrefabUtility.InstantiatePrefab(rig);
+                foreach (var a in inst.GetComponentsInChildren<Animator>(true))
+                    if (a.isHuman) { a.Rebind(); a.Update(0f); a.SetFloat("Speed", 1.35f); a.Update(0.2f); a.Update(0.2f); Debug.Log("[Facing] PLAYER " + a.name + " walk=" + Facing(a) + " rootFwd=" + inst.transform.forward + " parentRot=" + a.transform.rotation.eulerAngles); }
+                UnityEngine.Object.DestroyImmediate(inst);
+            }
+        });
+
+        /// <summary>Per-frame facing parts over a gait cycle (shoulders, hips, toes, head/hips in root space).</summary>
+        public static void DiagnoseGait() => Run(() =>
+        {
+            foreach (var name in new[] { "Man_Suit", "Woman_Suit" })
+            {
+                var inst = (GameObject)PrefabUtility.InstantiatePrefab(CharacterBuilder.NpcPrefab(name));
+                inst.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                var a = inst.GetComponent<Animator>();
+                a.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                a.Rebind(); a.Update(0f);
+                foreach (var speed in new[] { 1.35f, 3.2f })
+                {
+                    a.SetFloat("Speed", speed);
+                    for (int i = 0; i < 12; i++) a.Update(0.1f);
+                    var sb = new System.Text.StringBuilder($"[Gait] {name} speed {speed}\n");
+                    for (int i = 0; i < 16; i++)
+                    {
+                        a.Update(0.05f);
+                        Vector3 Line(HumanBodyBones l, HumanBodyBones r) { Vector3 f = Vector3.Cross(a.GetBoneTransform(r).position - a.GetBoneTransform(l).position, Vector3.up); f.y = 0f; return f.normalized; }
+                        var sh = Line(HumanBodyBones.LeftUpperArm, HumanBodyBones.RightUpperArm);
+                        var hp = Line(HumanBodyBones.LeftUpperLeg, HumanBodyBones.RightUpperLeg);
+                        var head = a.GetBoneTransform(HumanBodyBones.Head).position;
+                        var hips = a.GetBoneTransform(HumanBodyBones.Hips).position;
+                        var body = a.bodyRotation * Vector3.forward;
+                        sb.AppendLine($"  t{i:00} shoulders {Vector3.SignedAngle(Vector3.forward, sh, Vector3.up),5:0} hips {Vector3.SignedAngle(Vector3.forward, hp, Vector3.up),5:0} mecanimBody {Vector3.SignedAngle(Vector3.forward, new Vector3(body.x, 0f, body.z), Vector3.up),5:0} head {head} hips {hips}");
+                    }
+                    Debug.Log(sb.ToString());
+                }
+                UnityEngine.Object.DestroyImmediate(inst);
+            }
+        });
+
+        /// <summary>Average body yaw (Mecanim body orientation) over one full cycle of each locomotion state.</summary>
+        public static void DiagnoseClipYaw() => Run(() =>
+        {
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(CharacterBuilder.NpcPrefab("Man_Suit"));
+            inst.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            var a = inst.GetComponent<Animator>();
+            a.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            foreach (var (label, stance, speed, clip) in new[] { ("walk", 0, 1.35f, "Walk_Loop"), ("jog", 0, 3.2f, "Jog_Fwd_Loop"), ("sprint", 0, 5.5f, "Sprint_Loop"), ("crouch", 1, 1.0f, "Crouch_Fwd_Loop"), ("crawl", 2, 0.5f, "Crouch_Fwd_Loop") })
+            {
+                float len = 1f;
+                foreach (var c in a.runtimeAnimatorController.animationClips) if (c.name == clip) len = c.length;
+                a.Rebind(); a.Update(0f);
+                a.SetInteger("Stance", stance); a.SetFloat("Speed", speed);
+                for (int i = 0; i < 15; i++) a.Update(0.1f);
+                float sx = 0f, sz = 0f, min = 999f, max = -999f;
+                for (int i = 0; i < 48; i++)
+                {
+                    a.Update(len / 48f);
+                    var b = a.bodyRotation * Vector3.forward; b.y = 0f; b.Normalize();
+                    sx += b.x; sz += b.z;
+                    float y = Vector3.SignedAngle(Vector3.forward, b, Vector3.up);
+                    min = Mathf.Min(min, y); max = Mathf.Max(max, y);
+                }
+                Debug.Log($"[ClipYaw] {label} ({clip}, {len:0.00}s): average body yaw {Mathf.Atan2(sx, sz) * Mathf.Rad2Deg:0.0} deg, range {min:0}..{max:0}");
+            }
+            UnityEngine.Object.DestroyImmediate(inst);
+        });
+
+        public static void DiagnoseSpeeds() => Run(() =>
+        {
+            foreach (var path in new[] { EditorUtil.ImportedRoot + "/Quaternius/UniversalAnimationLibrary/UAL1_Standard_RM.fbx", EditorUtil.ImportedRoot + "/Quaternius/UniversalAnimationLibrary/UAL1_Standard.fbx" })
+                foreach (var o in AssetDatabase.LoadAllAssetsAtPath(path))
+                    if (o is AnimationClip c && (c.name == "Walk_Loop" || c.name == "Jog_Fwd_Loop" || c.name == "Sprint_Loop" || c.name == "Crouch_Fwd_Loop"))
+                        Debug.Log($"[Speeds] {System.IO.Path.GetFileName(path)} {c.name}: averageSpeed {c.averageSpeed} len {c.length:0.00} apparentSpeed {c.apparentSpeed:0.00}");
+            var desk = AssetDatabase.LoadAssetAtPath<GameObject>(RoomKit.KenneyPath("desk"));
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(desk);
+            foreach (var mf in inst.GetComponentsInChildren<MeshFilter>())
+            {
+                var m = mf.sharedMesh; var b = m.bounds;
+                Debug.Log($"[Speeds] desk mesh {mf.name}: bounds min {b.min} max {b.max} lossy {mf.transform.lossyScale} rot {mf.transform.eulerAngles}");
+                // occupancy under the top: project vertices below 80% height onto X
+                var sb = new System.Text.StringBuilder("[Speeds] desk low vertices x histogram: ");
+                var hist = new int[12];
+                foreach (var v in m.vertices) if (v.y < b.min.y + b.size.y * 0.6f) hist[Mathf.Clamp((int)((v.x - b.min.x) / b.size.x * 12f), 0, 11)]++;
+                foreach (var h in hist) sb.Append(h).Append(' ');
+                var hz = new int[12];
+                foreach (var v in m.vertices) if (v.y < b.min.y + b.size.y * 0.6f) hz[Mathf.Clamp((int)((v.z - b.min.z) / b.size.z * 12f), 0, 11)]++;
+                sb.Append(" | z: "); foreach (var h in hz) sb.Append(h).Append(' ');
+                Debug.Log(sb.ToString());
+            }
+            UnityEngine.Object.DestroyImmediate(inst);
+        });
+
         public static void DiagnoseCharacters() => Run(() =>
         {
             string ual = EditorUtil.ImportedRoot + "/Quaternius/UniversalAnimationLibrary/UAL1_Standard.fbx";

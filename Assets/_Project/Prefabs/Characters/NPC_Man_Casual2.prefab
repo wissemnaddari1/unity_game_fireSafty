@@ -1413,6 +1413,7 @@ GameObject:
   - component: {fileID: 7852260082962321571}
   - component: {fileID: 5661769462151083018}
   - component: {fileID: 4458129680142159234}
+  - component: {fileID: 8331476014622648034}
   - component: {fileID: 3466766469476074641}
   - component: {fileID: 3666452011037426350}
   - component: {fileID: 8378360396248799158}
@@ -1525,6 +1526,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Project.AI::Project.AI.CharacterAnimator
   lookWeight: 0.7
   lookBodyWeight: 0.15
+  strideScale: 1
 --- !u!114 &4458129680142159234
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1540,6 +1542,18 @@ MonoBehaviour:
   breathRate: 0.25
   breathAmount: 1.2
   swayAmount: 0.012
+--- !u!114 &8331476014622648034
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4033059085683767989}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1bcc3a6964f370542a38b1049acd1836, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Project.AI::Project.AI.Seating
 --- !u!114 &3466766469476074641
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1560,6 +1574,7 @@ MonoBehaviour:
   crouchSpeed: 0.9
   reactionDelay: 1.5
   liftLobby: {fileID: 0}
+  seat: {fileID: 0}
 --- !u!114 &3666452011037426350
 MonoBehaviour:
   m_ObjectHideFlags: 0
