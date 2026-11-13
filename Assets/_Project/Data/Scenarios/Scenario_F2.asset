@@ -1,0 +1,197 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c638ad71d9d7af843b00adc8c7db8adc, type: 3}
+  m_Name: Scenario_F2
+  m_EditorClassIdentifier: Project.FS.Scenario::Project.FS.Scenario.ScenarioDefinition
+  id: F2
+  titleFR: "Feu en cuisine : huile et \xE9lectricit\xE9"
+  titleEN: 'Kitchen fire: oil and electrical'
+  titleAR: "\u062D\u0631\u064A\u0642 \u0627\u0644\u0645\u0637\u0628\u062E: \u0632\u064A\u062A \u0648\u0643\u0647\u0631\u0628\u0627\u0621"
+  briefingFR: "Une po\xEAle d'huile s'enflamme sur la gazini\xE8re, puis le micro-ondes prend feu. Jamais d'eau sur l'huile ni sur l'\xE9lectricit\xE9 : couper le gaz, \xE9touffer la po\xEAle avec la couverture, couper le courant, puis le CO2."
+  briefingEN: 'A pan of oil ignites on the gas hob, then the microwave starts burning. Never use water on oil or live electrics: isolate the gas, smother the pan with the fire blanket, cut the power, then use CO2.'
+  briefingAR: "\u0627\u0634\u062A\u0639\u0644\u062A \u0645\u0642\u0644\u0627\u0629 \u0632\u064A\u062A \u0639\u0644\u0649 \u0645\u0648\u0642\u062F \u0627\u0644\u063A\u0627\u0632 \u062B\u0645 \u0627\u0634\u062A\u0639\u0644 \u0627\u0644\u0645\u064A\u0643\u0631\u0648\u0648\u064A\u0641. \u0644\u0627 \u0645\u0627\u0621 \u0639\u0644\u0649 \u0627\u0644\u0632\u064A\u062A \u0623\u0648 \u0627\u0644\u0643\u0647\u0631\u0628\u0627\u0621: \u0623\u063A\u0644\u0642 \u0627\u0644\u063A\u0627\u0632\u060C \u063A\u0637\u0651 \u0627\u0644\u0645\u0642\u0644\u0627\u0629 \u0628\u0627\u0644\u0628\u0637\u0627\u0646\u064A\u0629\u060C \u0627\u0642\u0637\u0639 \u0627\u0644\u0643\u0647\u0631\u0628\u0627\u0621 \u062B\u0645 \u0627\u0633\u062A\u0639\u0645\u0644 \u062B\u0627\u0646\u064A \u0623\u0643\u0633\u064A\u062F \u0627\u0644\u0643\u0631\u0628\u0648\u0646."
+  spawnAnchor: Spawn_Kitchen
+  fires:
+  - fuel: Fire_F2_FryingPan
+    delay: 2
+    intensity: 0.45
+  - fuel: Fire_F2_Microwave
+    delay: 30
+    intensity: 0.3
+  blockedExits: []
+  sprinklers: 0
+  detectorDelay: 30
+  steps:
+  - id: F2-1
+    titleFR: Donner l'alarme
+    titleEN: Raise the alarm
+    titleAR: "\u0623\u0637\u0644\u0642 \u0627\u0644\u0625\u0646\u0630\u0627\u0631"
+    instructionFR: "D\xE9clencheur pr\xE8s de la sortie Est, ou crier pour qu'un coll\xE8gue le fasse."
+    instructionEN: Call point by the east exit, or shout so a colleague does it.
+    instructionAR: "\u0632\u0631 \u0627\u0644\u0625\u0646\u0630\u0627\u0631 \u0642\u0631\u0628 \u0627\u0644\u0645\u062E\u0631\u062C \u0627\u0644\u0634\u0631\u0642\u064A."
+    condition: 1
+    target: 
+    intParam: -1
+    floatParam: 0
+    order: 1
+    optional: 0
+    highlight: CallPoint
+    expectedSeconds: 30
+    points: 10
+  - id: F2-2
+    titleFR: Couper le gaz
+    titleEN: Isolate the gas
+    titleAR: "\u0623\u063A\u0644\u0642 \u0627\u0644\u063A\u0627\u0632"
+    instructionFR: 'Tuyau jaune, levier rouge : le mettre en travers du tuyau.'
+    instructionEN: 'Yellow pipe, red lever: turn it across the pipe.'
+    instructionAR: "\u0627\u0644\u0623\u0646\u0628\u0648\u0628 \u0627\u0644\u0623\u0635\u0641\u0631\u060C \u0627\u0644\u0630\u0631\u0627\u0639 \u0627\u0644\u0623\u062D\u0645\u0631: \u0627\u062C\u0639\u0644\u0647 \u0639\u0631\u0636\u064A\u0627."
+    condition: 4
+    target: 
+    intParam: 0
+    floatParam: 0
+    order: 2
+    optional: 0
+    highlight: GasValve
+    expectedSeconds: 25
+    points: 15
+  - id: F2-3
+    titleFR: "\xC9touffer la po\xEAle avec la couverture"
+    titleEN: Smother the pan with the fire blanket
+    titleAR: "\u063A\u0637\u0651 \u0627\u0644\u0645\u0642\u0644\u0627\u0629 \u0628\u0628\u0637\u0627\u0646\u064A\u0629 \u0627\u0644\u062D\u0631\u064A\u0642"
+    instructionFR: "Tirer les deux languettes, se prot\xE9ger les mains, poser sur la po\xEAle. JAMAIS d'eau."
+    instructionEN: Pull both tabs, protect your hands behind it, lay it over the pan. NEVER water.
+    instructionAR: "\u0627\u0633\u062D\u0628 \u0627\u0644\u0634\u0631\u064A\u0637\u064A\u0646\u060C \u0627\u062D\u0645 \u064A\u062F\u064A\u0643\u060C \u0636\u0639\u0647\u0627 \u0641\u0648\u0642 \u0627\u0644\u0645\u0642\u0644\u0627\u0629. \u0644\u0627 \u0645\u0627\u0621 \u0623\u0628\u062F\u0627."
+    condition: 14
+    target: 
+    intParam: -1
+    floatParam: 0
+    order: 3
+    optional: 0
+    highlight: FireBlanket
+    expectedSeconds: 40
+    points: 20
+  - id: F2-4
+    titleFR: "Feu de po\xEAle \xE9teint (laisser la couverture)"
+    titleEN: Pan fire out (leave the blanket on)
+    titleAR: "\u0627\u0646\u0637\u0641\u0623 \u062D\u0631\u064A\u0642 \u0627\u0644\u0645\u0642\u0644\u0627\u0629"
+    instructionFR: "Laisser la couverture : la retirer trop t\xF4t rallume l'huile."
+    instructionEN: 'Leave the blanket in place: lifting it too early re-ignites the oil.'
+    instructionAR: "\u0627\u062A\u0631\u0643 \u0627\u0644\u0628\u0637\u0627\u0646\u064A\u0629 \u0641\u064A \u0645\u0643\u0627\u0646\u0647\u0627."
+    condition: 5
+    target: Fire_F2_FryingPan
+    intParam: -1
+    floatParam: 0
+    order: 4
+    optional: 0
+    highlight: Fire_F2_FryingPan
+    expectedSeconds: 30
+    points: 10
+  - id: F2-5
+    titleFR: "Couper le courant (local \xE9lectrique)"
+    titleEN: Cut the power (electrical room)
+    titleAR: "\u0627\u0642\u0637\u0639 \u0627\u0644\u0643\u0647\u0631\u0628\u0627\u0621"
+    instructionFR: "Coupure g\xE9n\xE9rale sur le tableau du local \xE9lectrique : position 0."
+    instructionEN: 'Main isolator on the distribution board in the electrical room: turn to 0.'
+    instructionAR: "\u0627\u0644\u0642\u0627\u0637\u0639 \u0627\u0644\u0631\u0626\u064A\u0633\u064A \u0641\u064A \u063A\u0631\u0641\u0629 \u0627\u0644\u0643\u0647\u0631\u0628\u0627\u0621."
+    condition: 3
+    target: 
+    intParam: 2
+    floatParam: 0
+    order: 5
+    optional: 0
+    highlight: MainIsolator
+    expectedSeconds: 50
+    points: 15
+  - id: F2-6
+    titleFR: Prendre l'extincteur CO2
+    titleEN: Take the CO2 extinguisher
+    titleAR: "\u062E\u0630 \u0645\u0637\u0641\u0623\u0629 \u062B\u0627\u0646\u064A \u0623\u0643\u0633\u064A\u062F \u0627\u0644\u0643\u0631\u0628\u0648\u0646"
+    instructionFR: "Bande noire, diffuseur : feux \xE9lectriques. Tenir la poign\xE9e, jamais le diffuseur."
+    instructionEN: 'Black band, horn nozzle: for electrical fires. Hold the handle, never the horn.'
+    instructionAR: "\u0627\u0644\u062D\u0632\u0627\u0645 \u0627\u0644\u0623\u0633\u0648\u062F: \u0644\u0644\u0643\u0647\u0631\u0628\u0627\u0621."
+    condition: 13
+    target: CO2
+    intParam: -1
+    floatParam: 0
+    order: 6
+    optional: 0
+    highlight: EXT_CO2
+    expectedSeconds: 40
+    points: 10
+  - id: F2-7
+    titleFR: "\xC9teindre le micro-ondes"
+    titleEN: Put out the microwave fire
+    titleAR: "\u0623\u0637\u0641\u0626 \u0627\u0644\u0645\u064A\u0643\u0631\u0648\u0648\u064A\u0641"
+    instructionFR: "Jets courts \xE0 la base, balayer. Surveiller la reprise."
+    instructionEN: Short bursts at the base, sweep. Watch for re-ignition.
+    instructionAR: "\u062F\u0641\u0639\u0627\u062A \u0642\u0635\u064A\u0631\u0629 \u0646\u062D\u0648 \u0627\u0644\u0642\u0627\u0639\u062F\u0629."
+    condition: 5
+    target: Fire_F2_Microwave
+    intParam: -1
+    floatParam: 0
+    order: 7
+    optional: 0
+    highlight: Fire_F2_Microwave
+    expectedSeconds: 40
+    points: 15
+  - id: EVAC1
+    titleFR: "Sortir par l'issue s\xFBre la plus proche"
+    titleEN: Leave by the nearest safe exit
+    titleAR: "\u0627\u062E\u0631\u062C \u0645\u0646 \u0623\u0642\u0631\u0628 \u0645\u062E\u0631\u062C \u0622\u0645\u0646"
+    instructionFR: "Suivre les panneaux verts. Jamais l'ascenseur. Refermer les portes derri\xE8re soi."
+    instructionEN: Follow the green exit signs. Never use the lift. Close doors behind you.
+    instructionAR: "\u0627\u062A\u0628\u0639 \u0627\u0644\u0644\u0627\u0641\u062A\u0627\u062A \u0627\u0644\u062E\u0636\u0631\u0627\u0621. \u0644\u0627 \u062A\u0633\u062A\u0639\u0645\u0644 \u0627\u0644\u0645\u0635\u0639\u062F. \u0623\u063A\u0644\u0642 \u0627\u0644\u0623\u0628\u0648\u0627\u0628 \u062E\u0644\u0641\u0643."
+    condition: 10
+    target: 
+    intParam: -1
+    floatParam: 0
+    order: 8
+    optional: 0
+    highlight: EXIT
+    expectedSeconds: 60
+    points: 15
+  - id: EVAC2
+    titleFR: Rejoindre le point de rassemblement
+    titleEN: Go to the assembly point
+    titleAR: "\u062A\u0648\u062C\u0647 \u0625\u0644\u0649 \u0646\u0642\u0637\u0629 \u0627\u0644\u062A\u062C\u0645\u0639"
+    instructionFR: "Parking Sud, panneau vert. Ne pas retourner \xE0 l'int\xE9rieur."
+    instructionEN: South car park, green sign. Do not go back inside.
+    instructionAR: "\u0645\u0648\u0642\u0641 \u0627\u0644\u0633\u064A\u0627\u0631\u0627\u062A \u0627\u0644\u062C\u0646\u0648\u0628\u064A. \u0644\u0627 \u062A\u0639\u062F \u0625\u0644\u0649 \u0627\u0644\u062F\u0627\u062E\u0644."
+    condition: 11
+    target: 
+    intParam: -1
+    floatParam: 0
+    order: 9
+    optional: 0
+    highlight: AssemblyPoint
+    expectedSeconds: 40
+    points: 10
+  - id: EVAC3
+    titleFR: 'Appel : tout le monde est sorti'
+    titleEN: 'Headcount: everyone is out'
+    titleAR: "\u0627\u0644\u062A\u0639\u062F\u0627\u062F: \u0627\u0644\u062C\u0645\u064A\u0639 \u0641\u064A \u0627\u0644\u062E\u0627\u0631\u062C"
+    instructionFR: "V\xE9rifier que chaque coll\xE8gue est au point de rassemblement ; signaler les absents aux pompiers."
+    instructionEN: Check that every colleague reached the assembly point; report anyone missing to the fire brigade.
+    instructionAR: "\u062A\u0623\u0643\u062F \u0623\u0646 \u0643\u0644 \u0632\u0645\u064A\u0644 \u0648\u0635\u0644 \u0625\u0644\u0649 \u0646\u0642\u0637\u0629 \u0627\u0644\u062A\u062C\u0645\u0639 \u0648\u0623\u0628\u0644\u063A \u0627\u0644\u062D\u0645\u0627\u064A\u0629 \u0627\u0644\u0645\u062F\u0646\u064A\u0629 \u0639\u0646 \u0623\u064A \u0645\u0641\u0642\u0648\u062F."
+    condition: 12
+    target: 
+    intParam: -1
+    floatParam: 0
+    order: 10
+    optional: 0
+    highlight: AssemblyPoint
+    expectedSeconds: 90
+    points: 15
+  requireEvacuation: 1
+  requireHeadcount: 1
+  timeLimit: 480
+  criticalClasses: 0300000002000000i

@@ -1,0 +1,146 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c638ad71d9d7af843b00adc8c7db8adc, type: 3}
+  m_Name: Scenario_F1
+  m_EditorClassIdentifier: Project.FS.Scenario::Project.FS.Scenario.ScenarioDefinition
+  id: F1
+  titleFR: Feu de bureau
+  titleEN: Office fire
+  titleAR: "\u062D\u0631\u064A\u0642 \u0641\u064A \u0627\u0644\u0645\u0643\u062A\u0628"
+  briefingFR: "Une corbeille \xE0 papier prend feu dans l'open space. Donnez l'alarme, attaquez le petit feu avec le bon extincteur si c'est sans danger, faites \xE9vacuer vos coll\xE8gues et rejoignez le point de rassemblement."
+  briefingEN: A waste-paper bin catches fire in the open office. Raise the alarm, tackle the small fire with the right extinguisher if it is safe, make sure your colleagues get out, and gather at the assembly point.
+  briefingAR: "\u0627\u0634\u062A\u0639\u0644\u062A \u0627\u0644\u0646\u0627\u0631 \u0641\u064A \u0633\u0644\u0629 \u0627\u0644\u0645\u0647\u0645\u0644\u0627\u062A \u0641\u064A \u0627\u0644\u0645\u0643\u062A\u0628. \u0623\u0637\u0644\u0642 \u0627\u0644\u0625\u0646\u0630\u0627\u0631\u060C \u0623\u0637\u0641\u0626 \u0627\u0644\u062D\u0631\u064A\u0642 \u0627\u0644\u0635\u063A\u064A\u0631 \u0628\u0627\u0644\u0645\u0637\u0641\u0623\u0629 \u0627\u0644\u0645\u0646\u0627\u0633\u0628\u0629 \u0625\u0646 \u0643\u0627\u0646 \u0630\u0644\u0643 \u0622\u0645\u0646\u0627\u060C \u0633\u0627\u0639\u062F \u0632\u0645\u0644\u0627\u0621\u0643 \u0639\u0644\u0649 \u0627\u0644\u062E\u0631\u0648\u062C \u0648\u062A\u0648\u062C\u0647 \u0625\u0644\u0649 \u0646\u0642\u0637\u0629 \u0627\u0644\u062A\u062C\u0645\u0639."
+  spawnAnchor: Spawn_Office
+  fires:
+  - fuel: Fire_F1_WasteBin
+    delay: 2
+    intensity: 0.35
+  blockedExits: []
+  sprinklers: 0
+  detectorDelay: 30
+  steps:
+  - id: F1-1
+    titleFR: Donner l'alarme
+    titleEN: Raise the alarm
+    titleAR: "\u0623\u0637\u0644\u0642 \u0627\u0644\u0625\u0646\u0630\u0627\u0631"
+    instructionFR: "Crier \xAB AU FEU ! \xBB et briser la vitre du d\xE9clencheur manuel le plus proche."
+    instructionEN: Shout "FIRE!" and break the glass of the nearest manual call point.
+    instructionAR: "\u0627\u0635\u0631\u062E \xAB\u062D\u0631\u064A\u0642!\xBB \u0648\u0627\u0643\u0633\u0631 \u0632\u062C\u0627\u062C \u0632\u0631 \u0627\u0644\u0625\u0646\u0630\u0627\u0631 \u0627\u0644\u0623\u0642\u0631\u0628."
+    condition: 1
+    target: 
+    intParam: -1
+    floatParam: 0
+    order: 1
+    optional: 0
+    highlight: CallPoint
+    expectedSeconds: 30
+    points: 15
+  - id: F1-2
+    titleFR: "Prendre un extincteur adapt\xE9"
+    titleEN: Take a suitable extinguisher
+    titleAR: "\u062E\u0630 \u0645\u0637\u0641\u0623\u0629 \u0645\u0646\u0627\u0633\u0628\u0629"
+    instructionFR: 'Papier = classe A : eau ou mousse (la poudre convient). Le CO2 est peu efficace.'
+    instructionEN: 'Paper = class A: water or foam (powder works). CO2 is weak on paper.'
+    instructionAR: "\u0627\u0644\u0648\u0631\u0642 = \u0641\u0626\u0629 \u0623: \u0645\u0627\u0621 \u0623\u0648 \u0631\u063A\u0648\u0629."
+    condition: 13
+    target: 
+    intParam: -1
+    floatParam: 0
+    order: 2
+    optional: 0
+    highlight: EXT_Water
+    expectedSeconds: 30
+    points: 10
+  - id: F1-3
+    titleFR: "\xC9teindre la corbeille (PASS)"
+    titleEN: Put out the bin fire (PASS)
+    titleAR: "\u0623\u0637\u0641\u0626 \u062D\u0631\u064A\u0642 \u0627\u0644\u0633\u0644\u0629"
+    instructionFR: "Goupille, viser la base, presser, balayer. Rester \xE0 2 m, sortie dans le dos."
+    instructionEN: Pull the pin, Aim at the base, Squeeze, Sweep. Stay 2 m away, keep your exit behind you.
+    instructionAR: "\u0627\u0633\u062D\u0628\u060C \u0635\u0648\u0651\u0628 \u0646\u062D\u0648 \u0627\u0644\u0642\u0627\u0639\u062F\u0629\u060C \u0627\u0636\u063A\u0637\u060C \u062D\u0631\u0651\u0643. \u0627\u0628\u0642 \u0639\u0644\u0649 \u0628\u0639\u062F \u0645\u062A\u0631\u064A\u0646."
+    condition: 5
+    target: Fire_F1_WasteBin
+    intParam: -1
+    floatParam: 0
+    order: 3
+    optional: 0
+    highlight: Fire_F1_WasteBin
+    expectedSeconds: 40
+    points: 20
+  - id: F1-4
+    titleFR: "Faire \xE9vacuer les coll\xE8gues"
+    titleEN: Tell your colleagues to evacuate
+    titleAR: "\u0627\u0637\u0644\u0628 \u0645\u0646 \u0632\u0645\u0644\u0627\u0626\u0643 \u0627\u0644\u0625\u062E\u0644\u0627\u0621"
+    instructionFR: "Certains attendent ou sont paralys\xE9s : parlez-leur (utiliser) pour qu'ils vous suivent."
+    instructionEN: 'Some colleagues wait or freeze: talk to them (use) so they follow you out.'
+    instructionAR: "\u0628\u0639\u0636 \u0627\u0644\u0632\u0645\u0644\u0627\u0621 \u064A\u0646\u062A\u0638\u0631\u0648\u0646: \u0643\u0644\u0645\u0647\u0645 \u0644\u064A\u062A\u0628\u0639\u0648\u0643."
+    condition: 9
+    target: 
+    intParam: 1
+    floatParam: 0
+    order: 4
+    optional: 0
+    highlight: NPC
+    expectedSeconds: 60
+    points: 10
+  - id: EVAC1
+    titleFR: "Sortir par l'issue s\xFBre la plus proche"
+    titleEN: Leave by the nearest safe exit
+    titleAR: "\u0627\u062E\u0631\u062C \u0645\u0646 \u0623\u0642\u0631\u0628 \u0645\u062E\u0631\u062C \u0622\u0645\u0646"
+    instructionFR: "Suivre les panneaux verts. Jamais l'ascenseur. Refermer les portes derri\xE8re soi."
+    instructionEN: Follow the green exit signs. Never use the lift. Close doors behind you.
+    instructionAR: "\u0627\u062A\u0628\u0639 \u0627\u0644\u0644\u0627\u0641\u062A\u0627\u062A \u0627\u0644\u062E\u0636\u0631\u0627\u0621. \u0644\u0627 \u062A\u0633\u062A\u0639\u0645\u0644 \u0627\u0644\u0645\u0635\u0639\u062F. \u0623\u063A\u0644\u0642 \u0627\u0644\u0623\u0628\u0648\u0627\u0628 \u062E\u0644\u0641\u0643."
+    condition: 10
+    target: 
+    intParam: -1
+    floatParam: 0
+    order: 5
+    optional: 0
+    highlight: EXIT
+    expectedSeconds: 60
+    points: 15
+  - id: EVAC2
+    titleFR: Rejoindre le point de rassemblement
+    titleEN: Go to the assembly point
+    titleAR: "\u062A\u0648\u062C\u0647 \u0625\u0644\u0649 \u0646\u0642\u0637\u0629 \u0627\u0644\u062A\u062C\u0645\u0639"
+    instructionFR: "Parking Sud, panneau vert. Ne pas retourner \xE0 l'int\xE9rieur."
+    instructionEN: South car park, green sign. Do not go back inside.
+    instructionAR: "\u0645\u0648\u0642\u0641 \u0627\u0644\u0633\u064A\u0627\u0631\u0627\u062A \u0627\u0644\u062C\u0646\u0648\u0628\u064A. \u0644\u0627 \u062A\u0639\u062F \u0625\u0644\u0649 \u0627\u0644\u062F\u0627\u062E\u0644."
+    condition: 11
+    target: 
+    intParam: -1
+    floatParam: 0
+    order: 6
+    optional: 0
+    highlight: AssemblyPoint
+    expectedSeconds: 40
+    points: 10
+  - id: EVAC3
+    titleFR: 'Appel : tout le monde est sorti'
+    titleEN: 'Headcount: everyone is out'
+    titleAR: "\u0627\u0644\u062A\u0639\u062F\u0627\u062F: \u0627\u0644\u062C\u0645\u064A\u0639 \u0641\u064A \u0627\u0644\u062E\u0627\u0631\u062C"
+    instructionFR: "V\xE9rifier que chaque coll\xE8gue est au point de rassemblement ; signaler les absents aux pompiers."
+    instructionEN: Check that every colleague reached the assembly point; report anyone missing to the fire brigade.
+    instructionAR: "\u062A\u0623\u0643\u062F \u0623\u0646 \u0643\u0644 \u0632\u0645\u064A\u0644 \u0648\u0635\u0644 \u0625\u0644\u0649 \u0646\u0642\u0637\u0629 \u0627\u0644\u062A\u062C\u0645\u0639 \u0648\u0623\u0628\u0644\u063A \u0627\u0644\u062D\u0645\u0627\u064A\u0629 \u0627\u0644\u0645\u062F\u0646\u064A\u0629 \u0639\u0646 \u0623\u064A \u0645\u0641\u0642\u0648\u062F."
+    condition: 12
+    target: 
+    intParam: -1
+    floatParam: 0
+    order: 7
+    optional: 0
+    highlight: AssemblyPoint
+    expectedSeconds: 90
+    points: 15
+  requireEvacuation: 1
+  requireHeadcount: 1
+  timeLimit: 420
+  criticalClasses: 

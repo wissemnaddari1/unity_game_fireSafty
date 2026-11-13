@@ -1,0 +1,147 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c638ad71d9d7af843b00adc8c7db8adc, type: 3}
+  m_Name: Scenario_F3
+  m_EditorClassIdentifier: Project.FS.Scenario::Project.FS.Scenario.ScenarioDefinition
+  id: F3
+  titleFR: "\xC9vacuation enfum\xE9e"
+  titleEN: Smoke evacuation
+  titleAR: "\u0625\u062E\u0644\u0627\u0621 \u0641\u064A \u0627\u0644\u062F\u062E\u0627\u0646"
+  briefingFR: "Un feu s'est d\xE9clar\xE9 dans les archives derri\xE8re une porte ferm\xE9e, la fum\xE9e envahit le couloir. L'entr\xE9e principale est inutilisable. Ne pas attaquer ce feu : t\xE2ter les portes, rester bas sous la fum\xE9e, faire sortir les coll\xE8gues par une autre issue."
+  briefingEN: 'A fire has started in the archive behind a closed door and smoke is spreading into the corridor. The main entrance is out of use. Do not fight this fire: check doors before opening, stay low under the smoke, take your colleagues out through another exit.'
+  briefingAR: "\u0627\u0646\u062F\u0644\u0639 \u062D\u0631\u064A\u0642 \u0641\u064A \u0627\u0644\u0623\u0631\u0634\u064A\u0641 \u062E\u0644\u0641 \u0628\u0627\u0628 \u0645\u063A\u0644\u0642 \u0648\u0627\u0644\u062F\u062E\u0627\u0646 \u064A\u0646\u062A\u0634\u0631 \u0641\u064A \u0627\u0644\u0645\u0645\u0631. \u0627\u0644\u0645\u062F\u062E\u0644 \u0627\u0644\u0631\u0626\u064A\u0633\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D. \u0644\u0627 \u062A\u0643\u0627\u0641\u062D \u0647\u0630\u0627 \u0627\u0644\u062D\u0631\u064A\u0642: \u062A\u062D\u0633\u0633 \u0627\u0644\u0623\u0628\u0648\u0627\u0628\u060C \u0627\u0628\u0642 \u0645\u0646\u062E\u0641\u0636\u0627 \u062A\u062D\u062A \u0627\u0644\u062F\u062E\u0627\u0646\u060C \u0623\u062E\u0631\u062C \u0632\u0645\u0644\u0627\u0621\u0643 \u0645\u0646 \u0645\u062E\u0631\u062C \u0622\u062E\u0631."
+  spawnAnchor: Spawn_Corridor
+  fires:
+  - fuel: Fire_F3_ArchiveShelf
+    delay: 0
+    intensity: 0.6
+  blockedExits:
+  - EXIT_MAIN
+  sprinklers: 0
+  detectorDelay: 45
+  steps:
+  - id: F3-1
+    titleFR: Donner l'alarme
+    titleEN: Raise the alarm
+    titleAR: "\u0623\u0637\u0644\u0642 \u0627\u0644\u0625\u0646\u0630\u0627\u0631"
+    instructionFR: "D\xE9clencheur le plus proche : porte d'escalier ou sortie Est."
+    instructionEN: 'Nearest call point: stair door or east exit.'
+    instructionAR: "\u0623\u0642\u0631\u0628 \u0632\u0631 \u0625\u0646\u0630\u0627\u0631: \u0628\u0627\u0628 \u0627\u0644\u062F\u0631\u062C \u0623\u0648 \u0627\u0644\u0645\u062E\u0631\u062C \u0627\u0644\u0634\u0631\u0642\u064A."
+    condition: 1
+    target: 
+    intParam: -1
+    floatParam: 0
+    order: 1
+    optional: 0
+    highlight: CallPoint
+    expectedSeconds: 30
+    points: 10
+  - id: F3-2
+    titleFR: "T\xE2ter la porte des archives (dos de la main)"
+    titleEN: Check the archive door (back of the hand)
+    titleAR: "\u062A\u062D\u0633\u0633 \u0628\u0627\u0628 \u0627\u0644\u0623\u0631\u0634\u064A\u0641 \u0628\u0638\u0647\u0631 \u0627\u0644\u064A\u062F"
+    instructionFR: "Approcher le dos de la main de la porte et de la poign\xE9e. Chaude = NE PAS ouvrir."
+    instructionEN: Hold the back of your hand near the door and the handle. Hot = do NOT open.
+    instructionAR: "\u0642\u0631\u0651\u0628 \u0638\u0647\u0631 \u064A\u062F\u0643 \u0645\u0646 \u0627\u0644\u0628\u0627\u0628 \u0648\u0627\u0644\u0645\u0642\u0628\u0636. \u0633\u0627\u062E\u0646 = \u0644\u0627 \u062A\u0641\u062A\u062D."
+    condition: 7
+    target: Door_Archive
+    intParam: -1
+    floatParam: 0
+    order: 2
+    optional: 0
+    highlight: Door_Archive
+    expectedSeconds: 30
+    points: 15
+  - id: F3-3
+    titleFR: "Garder la porte coupe-feu ferm\xE9e"
+    titleEN: Keep the fire door closed
+    titleAR: "\u0623\u0628\u0642 \u0628\u0627\u0628 \u0627\u0644\u062D\u0631\u064A\u0642 \u0645\u063A\u0644\u0642\u0627"
+    instructionFR: "Une porte ferm\xE9e retient le feu et la fum\xE9e 30 minutes ou plus."
+    instructionEN: A closed door holds fire and smoke back for 30 minutes or more.
+    instructionAR: "\u0627\u0644\u0628\u0627\u0628 \u0627\u0644\u0645\u063A\u0644\u0642 \u064A\u062D\u062C\u0632 \u0627\u0644\u0646\u0627\u0631 \u0648\u0627\u0644\u062F\u062E\u0627\u0646."
+    condition: 8
+    target: Door_Archive
+    intParam: -1
+    floatParam: 0
+    order: 3
+    optional: 0
+    highlight: Door_Archive
+    expectedSeconds: 5
+    points: 10
+  - id: F3-4
+    titleFR: "Faire suivre les coll\xE8gues qui attendent / sont paralys\xE9s"
+    titleEN: Get the colleagues who wait / freeze to follow you
+    titleAR: "\u0627\u062C\u0639\u0644 \u0627\u0644\u0632\u0645\u0644\u0627\u0621 \u0627\u0644\u0645\u062A\u0631\u062F\u062F\u064A\u0646 \u064A\u062A\u0628\u0639\u0648\u0646\u0643"
+    instructionFR: "Leur parler clairement : \xAB Au feu ! Suivez-moi, restez bas ! \xBB"
+    instructionEN: 'Talk to them clearly: "Fire! Follow me, stay low!"'
+    instructionAR: "\xAB\u062D\u0631\u064A\u0642! \u0627\u062A\u0628\u0639\u0648\u0646\u064A \u0648\u0627\u0628\u0642\u0648\u0627 \u0645\u0646\u062E\u0641\u0636\u064A\u0646!\xBB"
+    condition: 9
+    target: 
+    intParam: 2
+    floatParam: 0
+    order: 4
+    optional: 0
+    highlight: NPC
+    expectedSeconds: 60
+    points: 15
+  - id: EVAC1
+    titleFR: "Sortir par l'issue s\xFBre la plus proche"
+    titleEN: Leave by the nearest safe exit
+    titleAR: "\u0627\u062E\u0631\u062C \u0645\u0646 \u0623\u0642\u0631\u0628 \u0645\u062E\u0631\u062C \u0622\u0645\u0646"
+    instructionFR: "Suivre les panneaux verts. Jamais l'ascenseur. Refermer les portes derri\xE8re soi."
+    instructionEN: Follow the green exit signs. Never use the lift. Close doors behind you.
+    instructionAR: "\u0627\u062A\u0628\u0639 \u0627\u0644\u0644\u0627\u0641\u062A\u0627\u062A \u0627\u0644\u062E\u0636\u0631\u0627\u0621. \u0644\u0627 \u062A\u0633\u062A\u0639\u0645\u0644 \u0627\u0644\u0645\u0635\u0639\u062F. \u0623\u063A\u0644\u0642 \u0627\u0644\u0623\u0628\u0648\u0627\u0628 \u062E\u0644\u0641\u0643."
+    condition: 10
+    target: 
+    intParam: -1
+    floatParam: 0
+    order: 5
+    optional: 0
+    highlight: EXIT
+    expectedSeconds: 60
+    points: 15
+  - id: EVAC2
+    titleFR: Rejoindre le point de rassemblement
+    titleEN: Go to the assembly point
+    titleAR: "\u062A\u0648\u062C\u0647 \u0625\u0644\u0649 \u0646\u0642\u0637\u0629 \u0627\u0644\u062A\u062C\u0645\u0639"
+    instructionFR: "Parking Sud, panneau vert. Ne pas retourner \xE0 l'int\xE9rieur."
+    instructionEN: South car park, green sign. Do not go back inside.
+    instructionAR: "\u0645\u0648\u0642\u0641 \u0627\u0644\u0633\u064A\u0627\u0631\u0627\u062A \u0627\u0644\u062C\u0646\u0648\u0628\u064A. \u0644\u0627 \u062A\u0639\u062F \u0625\u0644\u0649 \u0627\u0644\u062F\u0627\u062E\u0644."
+    condition: 11
+    target: 
+    intParam: -1
+    floatParam: 0
+    order: 6
+    optional: 0
+    highlight: AssemblyPoint
+    expectedSeconds: 40
+    points: 10
+  - id: EVAC3
+    titleFR: 'Appel : tout le monde est sorti'
+    titleEN: 'Headcount: everyone is out'
+    titleAR: "\u0627\u0644\u062A\u0639\u062F\u0627\u062F: \u0627\u0644\u062C\u0645\u064A\u0639 \u0641\u064A \u0627\u0644\u062E\u0627\u0631\u062C"
+    instructionFR: "V\xE9rifier que chaque coll\xE8gue est au point de rassemblement ; signaler les absents aux pompiers."
+    instructionEN: Check that every colleague reached the assembly point; report anyone missing to the fire brigade.
+    instructionAR: "\u062A\u0623\u0643\u062F \u0623\u0646 \u0643\u0644 \u0632\u0645\u064A\u0644 \u0648\u0635\u0644 \u0625\u0644\u0649 \u0646\u0642\u0637\u0629 \u0627\u0644\u062A\u062C\u0645\u0639 \u0648\u0623\u0628\u0644\u063A \u0627\u0644\u062D\u0645\u0627\u064A\u0629 \u0627\u0644\u0645\u062F\u0646\u064A\u0629 \u0639\u0646 \u0623\u064A \u0645\u0641\u0642\u0648\u062F."
+    condition: 12
+    target: 
+    intParam: -1
+    floatParam: 0
+    order: 7
+    optional: 0
+    highlight: AssemblyPoint
+    expectedSeconds: 90
+    points: 15
+  requireEvacuation: 1
+  requireHeadcount: 1
+  timeLimit: 360
+  criticalClasses: 
