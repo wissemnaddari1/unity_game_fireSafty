@@ -30,6 +30,7 @@ namespace Project.EditorTools
         public static void BuildEverything()
         {
             BuildAssetsPipeline();
+            CharacterBuilder.BuildAll();
             PlayerRigBuilder.Build();
             FireAssetsBuilder.BuildAll();
             EquipmentBuilder.BuildAll();
@@ -57,6 +58,43 @@ namespace Project.EditorTools
 
         /// <summary>Fast iteration: building scene only.</summary>
         public static void BuildB4() => Run(BuildingBuilder.Build);
+
+        /// <summary>Characters + player rig + building (NPCs placed).</summary>
+        public static void BuildB5() => Run(() =>
+        {
+            CharacterBuilder.BuildAll();
+            PlayerRigBuilder.Build();
+            BuildingBuilder.Build();
+        });
+
+        public static void DiagnoseCharacters() => Run(() =>
+        {
+            string ual = EditorUtil.ImportedRoot + "/Quaternius/UniversalAnimationLibrary/UAL1_Standard.fbx";
+            var imp = AssetImporter.GetAtPath(ual) as ModelImporter;
+            Debug.Log("[Diag] UAL1 animationType=" + (imp != null ? imp.animationType.ToString() : "missing"));
+            AnimationClip idle = null;
+            foreach (var o in AssetDatabase.LoadAllAssetsAtPath(ual))
+                if (o is AnimationClip c && !c.name.StartsWith("__preview__")) { if (idle == null || c.name == "Sitting_Idle_Loop") idle = c; }
+            Debug.Log("[Diag] clip " + (idle != null ? idle.name + " human=" + idle.isHumanMotion + " len=" + idle.length : "none"));
+            var prefab = CharacterBuilder.NpcPrefab("Man_Suit");
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            var a = inst.GetComponent<Animator>();
+            Debug.Log("[Diag] avatar human=" + (a.avatar != null && a.avatar.isHuman) + " valid=" + (a.avatar != null && a.avatar.isValid) + " controller=" + a.runtimeAnimatorController);
+            var arm = a.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            var before = arm.rotation;
+            idle.SampleAnimation(inst, 0.5f);
+            Debug.Log("[Diag] SampleAnimation delta=" + Quaternion.Angle(before, arm.rotation));
+            before = arm.rotation;
+            a.Rebind(); a.Update(0f); a.Update(0.5f);
+            Debug.Log("[Diag] Animator.Update delta=" + Quaternion.Angle(before, arm.rotation) + " init=" + a.isInitialized);
+            AnimationMode.StartAnimationMode();
+            AnimationMode.BeginSampling();
+            AnimationMode.SampleAnimationClip(inst, idle, 0.5f);
+            AnimationMode.EndSampling();
+            Debug.Log("[Diag] AnimationMode delta=" + Quaternion.Angle(before, arm.rotation));
+            AnimationMode.StopAnimationMode();
+            UnityEngine.Object.DestroyImmediate(inst);
+        });
 
         public static void CaptureScreensBatch() => Run(CaptureScreens.CaptureAll);
 

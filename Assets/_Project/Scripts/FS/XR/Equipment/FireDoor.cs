@@ -111,7 +111,7 @@ namespace Project.FS.XR
                 sev = CheckedRecently ? DecisionSeverity.Error : DecisionSeverity.Critical;
             }
             interactor?.SendHaptic(0.3f, 0.08f);
-            DecisionLog.Shared.Add(code, DisplayName + " " + Mathf.RoundToInt(temp) + " °C", sev, interactor != null ? InteractionNames.Of(interactor.Kind) : "door");
+            DecisionLog.Shared.Add(code, (link != null ? link.name : name) + " " + Mathf.RoundToInt(temp) + " °C", sev, interactor != null ? InteractionNames.Of(interactor.Kind) : "door");
             EquipmentEvents.Raise(code, DisplayName, transform.position);
         }
 
@@ -142,7 +142,7 @@ namespace Project.FS.XR
             float heat = Mathf.Clamp01((temp - 35f) / 120f);
             _heatGlow = heat;
             interactor?.SendHaptic(Mathf.Lerp(0.08f, 1f, heat), Mathf.Lerp(0.05f, 0.4f, heat));
-            DecisionLog.Shared.Add(EquipCodes.DoorChecked, DisplayName + " " + Mathf.RoundToInt(temp) + " °C" + (temp > hotThreshold ? " HOT" : ""),
+            DecisionLog.Shared.Add(EquipCodes.DoorChecked, (link != null ? link.name : name) + " " + Mathf.RoundToInt(temp) + " °C" + (temp > hotThreshold ? " HOT" : ""),
                 DecisionSeverity.Good, interactor != null ? InteractionNames.Of(interactor.Kind) : "door");
             EquipmentEvents.Raise(EquipCodes.DoorChecked, DisplayName, transform.position);
         }

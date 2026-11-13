@@ -1,0 +1,25 @@
+{
+    "name": "Project.FirstAid",
+    "rootNamespace": "Project.FirstAid",
+    "references": [
+        "Project.Core",
+        "Project.Fire",
+        "Project.FS.XR",
+        "Project.FS.Environment",
+        "Project.FS.Scenario",
+        "Project.AI",
+        "Unity.InputSystem",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI",
+        "Project.FS.Evaluation"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

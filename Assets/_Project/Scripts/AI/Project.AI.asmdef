@@ -1,0 +1,22 @@
+{
+    "name": "Project.AI",
+    "rootNamespace": "Project.AI",
+    "references": [
+        "Project.Core",
+        "Project.Fire",
+        "Project.FS.XR",
+        "Project.FS.Environment",
+        "Unity.AI.Navigation",
+        "Unity.Animation.Rigging",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

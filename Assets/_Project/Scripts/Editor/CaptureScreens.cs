@@ -51,6 +51,7 @@ namespace Project.EditorTools
                     if (ps.main.playOnAwake && ps.emission.enabled && ps.emission.rateOverTimeMultiplier > 0f)
                         ps.Simulate(3f, false, true, true);
                 }
+                bool posed = PoseCharacters();
                 foreach (var root in scene.GetRootGameObjects())
                 {
                     foreach (var t in root.GetComponentsInChildren<Transform>(true))
@@ -63,6 +64,45 @@ namespace Project.EditorTools
                 }
             }
             return count;
+        }
+
+        /// <summary>
+        /// Edit mode does not run Animators: sample each character's current clip (NPC work action:
+        /// sitting, talking, phone...; idle otherwise) so captures show real poses, not the bind pose.
+        /// </summary>
+        static bool PoseCharacters()
+        {
+            var anims = Object.FindObjectsByType<Animator>();
+            bool any = false;
+            foreach (var a in anims)
+            {
+                var ac = a.runtimeAnimatorController as UnityEditor.Animations.AnimatorController;
+                if (ac == null || !a.isHuman) continue;
+                string state = "Locomotion";
+                var npc = a.GetComponent<Project.AI.NpcAgent>();
+                if (npc != null)
+                {
+                    var so = new SerializedObject(npc);
+                    int pers = so.FindProperty("personality").enumValueIndex;
+                    int act = so.FindProperty("workAction").intValue;
+                    state = pers == (int)Project.AI.NpcPersonality.Victim ? "LieDown" : ((Project.AI.CharAction)act).ToString();
+                }
+                AnimationClip clip = null;
+                foreach (var st in ac.layers[0].stateMachine.states)
+                {
+                    if (st.state.name != state) continue;
+                    clip = st.state.motion as AnimationClip;
+                    if (clip == null && st.state.motion is UnityEditor.Animations.BlendTree bt && bt.children.Length > 0) clip = bt.children[0].motion as AnimationClip;
+                }
+                if (clip == null) continue;
+                float t = state == "LieDown" ? clip.length : (Mathf.Abs(a.name.GetHashCode() + a.transform.position.GetHashCode()) % 97) / 97f * clip.length;
+                // Direct humanoid sampling (proven to retarget in edit mode; Animator.Update is culled without a view).
+                a.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                clip.SampleAnimation(a.gameObject, t);
+                Debug.Log($"[CaptureScreens] posed {a.name} with {clip.name} @ {t:0.00}s");
+                any = true;
+            }
+            return any;
         }
 
         static void Render(Transform point, string file)

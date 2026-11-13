@@ -86,6 +86,7 @@ namespace Project.FS.XR
                 else if (input.UseReleased) _held.UseEnded(this);
                 if (input.SecondaryPressed && _held is ISecondaryAction sec) sec.Secondary(this);
             }
+            else if (input.SecondaryPressed && _hovered is ISecondaryAction hoverSec) hoverSec.Secondary(this);
         }
 
         void LateUpdate()

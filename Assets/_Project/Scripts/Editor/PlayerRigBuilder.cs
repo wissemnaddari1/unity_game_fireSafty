@@ -105,9 +105,17 @@ namespace Project.EditorTools
             arms.SetActive(false); // CameraModeSwitcher enables it in first person
 
             // Avatar (third person body / first person shadow).
-            var avatar = BuildAvatar(player.transform);
+            // Humanoid character (B5) when built, else the B1 multi-part placeholder.
+            var avatar = BuildHumanoidAvatar(player.transform, out bool humanoid);
+            if (!humanoid) avatar = BuildAvatar(player.transform);
             var facing = avatar.Root.gameObject.AddComponent<AvatarFacing>();
-            var proc = avatar.Root.gameObject.AddComponent<ProceduralAvatarAnimator>();
+            var proc = humanoid ? null : avatar.Root.gameObject.AddComponent<ProceduralAvatarAnimator>();
+            if (humanoid)
+            {
+                var pa = avatar.Root.GetComponent<Project.AI.PlayerAvatarAnimator>();
+                EditorKit.Wire(pa, "controller", controller);
+                EditorKit.Wire(pa, "interactor", interactor);
+            }
 
             var handAnchor = EditorKit.Pivot("HandAnchor", fpHandMount, Vector3.zero);
 
@@ -146,20 +154,20 @@ namespace Project.EditorTools
             EditorKit.Wire(facing, "cameraMode", switcher);
             EditorKit.Wire(facing, "interactor", interactor);
 
-            EditorKit.Wire(proc, "controller", controller);
-            EditorKit.Wire(proc, "facing", facing);
-            EditorKit.Wire(proc, "interactor", interactor);
-            EditorKit.Wire(proc, "hips", avatar.Hips);
-            EditorKit.Wire(proc, "spine", avatar.Spine);
-            EditorKit.Wire(proc, "head", avatar.Head);
-            EditorKit.Wire(proc, "leftShoulder", avatar.LShoulder);
-            EditorKit.Wire(proc, "rightShoulder", avatar.RShoulder);
-            EditorKit.Wire(proc, "leftElbow", avatar.LElbow);
-            EditorKit.Wire(proc, "rightElbow", avatar.RElbow);
-            EditorKit.Wire(proc, "leftHip", avatar.LHip);
-            EditorKit.Wire(proc, "rightHip", avatar.RHip);
-            EditorKit.Wire(proc, "leftKnee", avatar.LKnee);
-            EditorKit.Wire(proc, "rightKnee", avatar.RKnee);
+            if (proc != null) EditorKit.Wire(proc, "controller", controller);
+            if (proc != null) EditorKit.Wire(proc, "facing", facing);
+            if (proc != null) EditorKit.Wire(proc, "interactor", interactor);
+            if (proc != null) EditorKit.Wire(proc, "hips", avatar.Hips);
+            if (proc != null) EditorKit.Wire(proc, "spine", avatar.Spine);
+            if (proc != null) EditorKit.Wire(proc, "head", avatar.Head);
+            if (proc != null) EditorKit.Wire(proc, "leftShoulder", avatar.LShoulder);
+            if (proc != null) EditorKit.Wire(proc, "rightShoulder", avatar.RShoulder);
+            if (proc != null) EditorKit.Wire(proc, "leftElbow", avatar.LElbow);
+            if (proc != null) EditorKit.Wire(proc, "rightElbow", avatar.RElbow);
+            if (proc != null) EditorKit.Wire(proc, "leftHip", avatar.LHip);
+            if (proc != null) EditorKit.Wire(proc, "rightHip", avatar.RHip);
+            if (proc != null) EditorKit.Wire(proc, "leftKnee", avatar.LKnee);
+            if (proc != null) EditorKit.Wire(proc, "rightKnee", avatar.RKnee);
 
             EditorKit.Wire(mode, "xrRoot", xr);
             EditorKit.Wire(mode, "desktopRoot", player);
@@ -275,6 +283,28 @@ namespace Project.EditorTools
             EditorKit.Part(side + "_Thumb", PrimitiveType.Capsule, hand, new Vector3(-0.05f * sx, -0.005f, 0.05f), new Vector3(0.02f, 0.03f, 0.02f), skin, new Vector3(60f, 0f, 35f * sx), castShadows: false);
             handMount = EditorKit.Pivot(side + "_HandMount", hand, new Vector3(0f, -0.03f, 0.06f));
             return arm;
+        }
+
+        static AvatarParts BuildHumanoidAvatar(Transform parent, out bool ok)
+        {
+            var p = new AvatarParts();
+            ok = false;
+            var prefab = CharacterBuilder.PlayerAvatar();
+            if (prefab == null) return p;
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
+            go.name = "Avatar";
+            go.transform.localPosition = Vector3.zero;
+            go.transform.localRotation = Quaternion.identity;
+            var anim = go.GetComponent<Animator>();
+            if (anim == null || !anim.isHuman) { Object.DestroyImmediate(go); return p; }
+            p.Root = go.transform;
+            p.Hips = anim.GetBoneTransform(HumanBodyBones.Hips);
+            p.Spine = anim.GetBoneTransform(HumanBodyBones.Chest) ?? anim.GetBoneTransform(HumanBodyBones.Spine);
+            p.Head = anim.GetBoneTransform(HumanBodyBones.Head);
+            p.HandMount = anim.GetBoneTransform(HumanBodyBones.RightHand).Find("HandMount");
+            p.Renderers = go.GetComponentsInChildren<Renderer>(true);
+            ok = p.HandMount != null && p.Spine != null;
+            return p;
         }
 
         static AvatarParts BuildAvatar(Transform parent)

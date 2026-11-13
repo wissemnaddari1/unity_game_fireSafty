@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Project.AI;
 using Project.Core;
 using Project.Fire;
 using Project.FS.Environment;
@@ -86,7 +87,9 @@ namespace Project.EditorTools
             Lighting();
             NavMesh();
             Anchors();
+            Npcs();
             Directory();
+            TrainingSystems();
             Player();
             CapturePoints();
 
@@ -970,7 +973,15 @@ namespace Project.EditorTools
             Vector3[] treePos = { new Vector3(-4f, 0f, -4f), new Vector3(9f, 0f, -5.5f), new Vector3(36f, 0f, -4f), new Vector3(-5f, 0f, 14f), new Vector3(35f, 0f, 18f),
                                   new Vector3(5f, 0f, 22f), new Vector3(24f, 0f, 23f), new Vector3(-8f, 0f, -20f), new Vector3(40f, 0f, -22f) };
             for (int i = 0; i < treePos.Length; i++)
-                RoomKit.Prop(outside, RoomKit.QuaterniusPath("StylizedNatureMegaKit", trees[i % trees.Length]), treePos[i], i * 47f, 6.5f + (i % 3));
+            {
+                // Trunk-only collider (a canopy-sized box would carve the NavMesh around the building).
+                var tree = RoomKit.Prop(outside, RoomKit.QuaterniusPath("StylizedNatureMegaKit", trees[i % trees.Length]), treePos[i], i * 47f, 6.5f + (i % 3), false, true, false);
+                if (tree == null) continue;
+                var cap = tree.AddComponent<CapsuleCollider>();
+                float sc = tree.transform.lossyScale.y;
+                cap.radius = 0.35f / sc; cap.height = 4f / sc;
+                cap.center = tree.transform.InverseTransformPoint(treePos[i] + Vector3.up * 2f);
+            }
             for (int i = 0; i < 9; i++)
                 RoomKit.Prop(outside, RoomKit.KenneyPath(i % 3 == 0 ? "pottedPlant" : "plantSmall3"), new Vector3(7.2f + i * 2.4f, 0f, -0.9f), i * 33f, i % 3 == 0 ? 1.1f : 0.55f, false, true, false);
             for (int i = 0; i < 4; i++) LampPost(outside, new Vector3(-2f + i * 11f, 0f, -5.2f));
@@ -1357,6 +1368,123 @@ namespace Project.EditorTools
             Anchor("Ambulance_Bay", new Vector3(24f, 0f, -16f), 90f);
             foreach (var fuel in Object.FindObjectsByType<FuelObject>())
                 if (fuel.name.StartsWith("Fire_")) s_AnchorList.Add(fuel.transform);
+        }
+
+        static readonly string[] s_Names = { "Sami", "Leila", "Karim", "Ines", "Youssef", "Amira", "Mehdi", "Sarra", "Nabil", "Rania", "Hichem", "Olfa" };
+
+        /// <summary>Twelve colleagues with mixed evacuation behaviour (cooperative majority, one guideable,
+        /// one freezer, one panicker per area) at desks, kitchen, reception, meeting room and copy room.</summary>
+        static void Npcs()
+        {
+            var root = Child(s_Root, "People");
+            var lift = Anchor("LiftLobby", new Vector3(1.2f, 0f, 1.4f), -90f);
+            var spots = new List<(Vector3 pos, float yaw, CharAction act, NpcPersonality pers)>
+            {
+                (s_DeskSpots[0], 0f, CharAction.Sit, NpcPersonality.Cooperative),
+                (s_DeskSpots[3], 180f, CharAction.Sit, NpcPersonality.Guideable),
+                (s_DeskSpots[4], 0f, CharAction.Sit, NpcPersonality.Cooperative),
+                (s_DeskSpots[9], 180f, CharAction.Sit, NpcPersonality.Freezer),
+                (s_DeskSpots[10], 0f, CharAction.Sit, NpcPersonality.Panicker),
+                (s_DeskSpots[13], 180f, CharAction.Sit, NpcPersonality.Cooperative),
+                (new Vector3(23.6f, 0f, 2.3f), 80f, CharAction.Talk, NpcPersonality.Cooperative),
+                (new Vector3(25.0f, 0f, 2.5f), -100f, CharAction.Phone, NpcPersonality.Guideable),
+                (new Vector3(5.2f, 0f, 4.3f), 180f, CharAction.Sit, NpcPersonality.Cooperative),
+                (new Vector3(2.6f, 0f, 12.35f), -90f, CharAction.Sit, NpcPersonality.Cooperative),
+                (new Vector3(4.4f, 0f, 13.1f), 90f, CharAction.Sit, NpcPersonality.Cooperative),
+                (new Vector3(27.4f, 0f, 12.6f), 90f, CharAction.FoldArms, NpcPersonality.Cooperative),
+            };
+            for (int i = 0; i < spots.Count; i++)
+            {
+                var prefab = CharacterBuilder.NpcPrefab(CharacterBuilder.Cast[i % CharacterBuilder.Cast.Length]);
+                if (prefab == null) continue;
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, root);
+                go.name = "NPC_" + s_Names[i];
+                go.transform.SetPositionAndRotation(spots[i].pos, Quaternion.Euler(0f, spots[i].yaw, 0f));
+                var npc = go.GetComponent<NpcAgent>();
+                EditorKit.SetString(npc, "displayName", s_Names[i]);
+                var so = new SerializedObject(npc);
+                so.FindProperty("personality").enumValueIndex = (int)spots[i].pers;
+                so.FindProperty("workAction").intValue = (int)spots[i].act;
+                so.FindProperty("reactionDelay").floatValue = 1f + (i * 0.37f) % 2.5f;
+                so.FindProperty("liftLobby").objectReferenceValue = lift;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                var talk = go.GetComponent<NpcInteraction>();
+                if (talk != null) EditorKit.SetString(talk, "displayName", s_Names[i]);
+                s_AnchorList.Add(go.transform);
+            }
+        }
+
+        /// <summary>FS-T2 scenario runner + hazard zones, FS-T3 evaluation + HUD + guide marker, debug panels F2/F3.</summary>
+        static void TrainingSystems()
+        {
+            var library = ScenarioLibraryBuilder.Build();
+            var runnerGo = new GameObject("ScenarioRunner");
+            runnerGo.transform.SetParent(s_Systems, false);
+            var runner = runnerGo.AddComponent<Project.FS.Scenario.ScenarioRunner>();
+            EditorKit.WireArray(runner, "library", library.ToArray());
+            var dbg2 = new GameObject("Debug_FS-T2").AddComponent<Project.FS.Scenario.ScenarioDebugPanel>();
+            dbg2.transform.SetParent(s_Systems, false);
+            ConfigurePanel(dbg2, "FS-T2", "Scenario logic", Key.F2);
+
+            // Hazard zones (authored): archive door while it burns, lift lobby during the alarm, cooker while the oil burns.
+            Hazard("Hazard_ArchiveDoor", new Vector3(14f, 1f, 8.4f), new Vector3(1.6f, 2f, 1.6f), "HAZARD_HOT_DOOR",
+                "Fire behind this door: do not open it, move on", "Feu derrière cette porte : ne pas ouvrir, continuer", Project.FS.Scenario.HazardZone.When.RoomBurning, rArchive);
+            Hazard("Hazard_LiftLobby", new Vector3(1.3f, 1f, 1.4f), new Vector3(1.8f, 2f, 1.8f), "HAZARD_LIFT_LOBBY",
+                "Lift lobby: never use the lift during a fire", "Palier ascenseur : jamais l'ascenseur en cas d'incendie", Project.FS.Scenario.HazardZone.When.AlarmRaised, null);
+            Hazard("Hazard_Cooker", new Vector3(26f, 1f, 1.0f), new Vector3(1.6f, 2f, 1.2f), "HAZARD_COOKER",
+                "Too close to the burning oil: protect yourself behind the blanket", "Trop près de l'huile en feu : se protéger derrière la couverture", Project.FS.Scenario.HazardZone.When.RoomBurning, rKitchen);
+
+            var evalGo = new GameObject("Evaluation");
+            evalGo.transform.SetParent(s_Systems, false);
+            evalGo.AddComponent<Project.FS.Evaluation.EvaluationController>();
+            var hud = evalGo.AddComponent<Project.FS.Evaluation.TrainingHUD>();
+            const string ui = "Assets/_Project/Audio/Imported/Kenney/InterfaceSounds/Audio/";
+            EditorKit.Wire(hud, "stepDoneClip", AssetDatabase.LoadAssetAtPath<AudioClip>(ui + "confirmation_002.ogg"));
+            EditorKit.Wire(hud, "warningClip", AssetDatabase.LoadAssetAtPath<AudioClip>(ui + "error_004.ogg"));
+            EditorKit.Wire(hud, "alarmCueClip", AssetDatabase.LoadAssetAtPath<AudioClip>(ui + "bong_001.ogg"));
+            EditorKit.Wire(hud, "markerPrefab", GuideMarkerPrefab());
+            var dbg3 = new GameObject("Debug_FS-T3").AddComponent<Project.FS.Evaluation.EvaluationDebugPanel>();
+            dbg3.transform.SetParent(s_Systems, false);
+            ConfigurePanel(dbg3, "FS-T3", "Guidance + evaluation", Key.F3);
+        }
+
+        static void Hazard(string name, Vector3 pos, Vector3 size, string code, string en, string fr, Project.FS.Scenario.HazardZone.When when, FireRoom room)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(s_Systems, false);
+            go.transform.position = pos;
+            go.layer = 2;
+            var box = go.AddComponent<BoxCollider>();
+            box.isTrigger = true;
+            box.size = size;
+            var z = go.AddComponent<Project.FS.Scenario.HazardZone>();
+            z.code = code; z.messageEN = en; z.messageFR = fr; z.activeWhen = when; z.room = room;
+            z.severity = DecisionSeverity.Warning;
+        }
+
+        static Project.FS.Evaluation.GuideMarker GuideMarkerPrefab()
+        {
+            const string path = "Assets/_Project/Prefabs/UI/GuideMarker.prefab";
+            EditorKit.EnsureFolder("Assets/_Project/Prefabs/UI");
+            var root = new GameObject("GuideMarker");
+            try
+            {
+                var visual = new GameObject("Visual").transform;
+                visual.SetParent(root.transform, false);
+                var mat = EditorKit.Mat("Guide_Cyan", new Color(0.1f, 0.8f, 1f), 0.5f, 0f, new Color(0.3f, 1.6f, 2.2f));
+                var cone = new GameObject("Chevron");
+                cone.transform.SetParent(visual, false);
+                cone.transform.localRotation = Quaternion.Euler(180f, 0f, 0f);
+                cone.AddComponent<MeshFilter>().sharedMesh = ProcMesh.Save(ProcMesh.Lathe(new[] { new Vector2(0f, 0f), new Vector2(0.09f, 0f), new Vector2(0f, 0.16f) }, 4, true, false), "M_GuideChevron");
+                cone.AddComponent<MeshRenderer>().sharedMaterial = mat;
+                var l = new GameObject("Glow").AddComponent<Light>();
+                l.transform.SetParent(root.transform, false);
+                l.type = LightType.Point; l.range = 1.5f; l.intensity = 0.8f; l.color = new Color(0.3f, 0.85f, 1f); l.shadows = LightShadows.None;
+                var gm = root.AddComponent<Project.FS.Evaluation.GuideMarker>();
+                EditorKit.Wire(gm, "visual", visual);
+                return PrefabUtility.SaveAsPrefabAsset(root, path).GetComponent<Project.FS.Evaluation.GuideMarker>();
+            }
+            finally { Object.DestroyImmediate(root); }
         }
 
         static void Directory()

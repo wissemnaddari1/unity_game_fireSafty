@@ -104,6 +104,13 @@ namespace Project.FS.XR
 
         protected virtual void OnAfterRelease(bool docked) { }
 
+        /// <summary>Runtime label for items created in code (victims, NPC helpers).</summary>
+        public void SetLabel(string name, string tooltip)
+        {
+            displayName = name;
+            guidedTooltip = tooltip;
+        }
+
         /// <summary>Re-reads the Rigidbody after one was added or removed at runtime.</summary>
         protected void RefreshBody() => Body = GetComponent<Rigidbody>();
 
@@ -139,7 +146,7 @@ namespace Project.FS.XR
             HoverInteractor = on ? interactor : null;
             if (on && interactor != null && interactor.Kind == InteractorKind.DesktopHand) Focused = this;
             else if (!on && Focused == this) Focused = null;
-            ShowOutline(on && Holder == null);
+            ShowOutline((on && Holder == null) || _guided);
             OnHoverChanged(interactor, on);
         }
 
@@ -154,6 +161,16 @@ namespace Project.FS.XR
                 if (set != null) r.sharedMaterials = set;
             }
         }
+
+        /// <summary>Guided-mode highlight (FS-T3): outline the object the current step is about.</summary>
+        public void SetGuideHighlight(bool on)
+        {
+            _guided = on;
+            ShowOutline(on || (_hoverCount > 0 && Holder == null));
+        }
+
+        bool _guided;
+        public bool IsGuideHighlighted => _guided;
 
         protected virtual void OnDisable()
         {

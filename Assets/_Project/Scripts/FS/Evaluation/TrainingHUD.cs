@@ -1,0 +1,446 @@
+using System.Collections.Generic;
+using System.Text;
+using Project.AI;
+using Project.Core;
+using Project.Fire;
+using Project.FS.Environment;
+using Project.FS.Scenario;
+using Project.FS.XR;
+using TMPro;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace Project.FS.Evaluation
+{
+    /// <summary>
+    /// FS-T3 instructions UI + visual/audio cues, and the FS-T4 VR UI (wrist panel with objectives and
+    /// evacuation map). Desktop: screen overlay. VR: wrist canvas on the left controller + head-locked
+    /// subtitle strip. Guided mode shows the instruction, highlights the target (outline + floating marker)
+    /// and points to the nearest exit; Evaluation mode shows only the objective title and timers.
+    /// Report screen at the end (grade, categories, errors, export path, retry / next).
+    /// </summary>
+    public sealed class TrainingHUD : MonoBehaviour
+    {
+        [SerializeField] AudioClip stepDoneClip;
+        [SerializeField] AudioClip warningClip;
+        [SerializeField] AudioClip alarmCueClip;
+        [SerializeField] GuideMarker markerPrefab;
+
+        ScenarioRunner _runner;
+        Canvas _screen, _wrist;
+        TextMeshProUGUI _objTitle, _objText, _timer, _subtitle, _tooltip, _toast, _wristText, _brief, _health;
+        Image _healthFill, _toastBg;
+        RectTransform _briefPanel, _reportPanel, _mapRoot, _playerDot;
+        AudioSource _audio;
+        GuideMarker _marker;
+        float _toastUntil;
+        int _shownStep = -2;
+        InteractableBehaviour _highlighted;
+        readonly StringBuilder _sb = new StringBuilder(512);
+        readonly Dictionary<string, List<Transform>> _named = new Dictionary<string, List<Transform>>();
+        float _nextUpdate;
+
+        static void RegisterStrings()
+        {
+            Loc.Add("HUD_OBJECTIVE", "OBJECTIF", "OBJECTIVE", "الهدف");
+            Loc.Add("HUD_TIME", "Temps", "Time", "الوقت");
+            Loc.Add("HUD_STEP", "Étape", "Step", "خطوة");
+            Loc.Add("HUD_GUIDED", "MODE GUIDÉ", "GUIDED MODE", "الوضع الموجه");
+            Loc.Add("HUD_EVAL", "MODE ÉVALUATION", "EVALUATION MODE", "وضع التقييم");
+            Loc.Add("HUD_STARTING", "Début dans", "Starting in", "يبدأ خلال");
+            Loc.Add("HUD_HEALTH", "Air", "Air", "الهواء");
+            Loc.Add("HUD_DONE", "Étape réussie", "Step complete", "تمت الخطوة");
+            Loc.Add("HUD_RETRY", "Recommencer", "Retry", "إعادة");
+            Loc.Add("HUD_NEXT", "Suivant", "Next", "التالي");
+            Loc.Add("HUD_MENU", "Menu", "Menu", "القائمة");
+            Loc.Add("HUD_REPORT", "RAPPORT", "REPORT", "التقرير");
+            Loc.Add("HUD_EXPORTED", "Rapport exporté (JSON + TXT) :", "Report exported (JSON + TXT):", "تم تصدير التقرير:");
+            Loc.Add("HUD_KEYS", "E saisir/appuyer   Clic utiliser   Q goupille/2e action   C accroupi   X ramper   V caméra",
+                "E grab/press   Click use   Q pin/2nd action   C crouch   X crawl   V camera", "E إمساك   نقر استعمال   Q المسمار   C انحناء   X زحف   V الكاميرا");
+            Loc.Add("HUD_EXIT_ARROW", "Sortie la plus proche", "Nearest exit", "أقرب مخرج");
+            Loc.Add("HUD_DISCLAIMER", "Simulation de formation – ne vaut pas certificat.", "Training simulation – not a certificate.", "محاكاة تدريبية – ليست شهادة.");
+        }
+
+        void Awake() => RegisterStrings();
+
+        void Start()
+        {
+            _runner = ScenarioRunner.Instance;
+            _audio = gameObject.AddComponent<AudioSource>();
+            _audio.spatialBlend = 0f;
+            _audio.playOnAwake = false;
+            BuildScreen();
+            BuildWrist();
+            if (markerPrefab != null) { _marker = Instantiate(markerPrefab); _marker.gameObject.SetActive(false); }
+            if (_runner != null)
+            {
+                _runner.StepCompleted += OnStep;
+                _runner.Violation += OnViolation;
+                _runner.Started += _ => { _shownStep = -2; IndexNames(); };
+                IndexNames();
+            }
+            if (AlarmSystem.Instance != null) AlarmSystem.Instance.Raised += OnAlarm;
+            if (EvaluationController.Instance != null) EvaluationController.Instance.ReportReady += ShowReport;
+            Loc.Changed += _ => _shownStep = -2;
+        }
+
+        void OnDestroy()
+        {
+            if (_runner != null) { _runner.StepCompleted -= OnStep; _runner.Violation -= OnViolation; }
+            if (AlarmSystem.Instance != null) AlarmSystem.Instance.Raised -= OnAlarm;
+            if (EvaluationController.Instance != null) EvaluationController.Instance.ReportReady -= ShowReport;
+        }
+
+        void IndexNames()
+        {
+            _named.Clear();
+            foreach (var t in FindObjectsByType<Transform>())
+            {
+                if (!_named.TryGetValue(t.name, out var l)) _named[t.name] = l = new List<Transform>(2);
+                l.Add(t);
+            }
+        }
+
+        // ------------------------------------------------------------------ build UI
+
+        void BuildScreen()
+        {
+            _screen = UiKit.Canvas("HUD_Screen", false, 20);
+            _screen.transform.SetParent(transform, false);
+            var root = _screen.transform;
+            // Objective panel (top-left).
+            var obj = UiKit.Box(root, "Objective", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -250f), new Vector2(640f, -24f), UiKit.Panel).rectTransform;
+            UiKit.Box(obj, "Accent", new Vector2(0f, 0f), new Vector2(0f, 1f), Vector2.zero, new Vector2(6f, 0f), UiKit.Accent);
+            _objTitle = UiKit.Text(obj, "Title", 30f, TextAlignmentOptions.TopLeft, Color.white, true);
+            _objTitle.rectTransform.offsetMin = new Vector2(22f, 0f);
+            _objTitle.rectTransform.offsetMax = new Vector2(-14f, -12f);
+            _objText = UiKit.Text(obj, "Text", 22f, TextAlignmentOptions.BottomLeft, new Color(0.85f, 0.9f, 0.95f));
+            _objText.rectTransform.offsetMin = new Vector2(22f, 14f);
+            _objText.rectTransform.offsetMax = new Vector2(-14f, -96f);
+            // Timer (top-right).
+            var tim = UiKit.Box(root, "Timer", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-360f, -110f), new Vector2(-24f, -24f), UiKit.Panel).rectTransform;
+            _timer = UiKit.Text(tim, "Text", 26f, TextAlignmentOptions.Right, Color.white, true);
+            // Health / air bar under the timer.
+            var hb = UiKit.Box(root, "Health", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-360f, -150f), new Vector2(-24f, -122f), UiKit.Panel).rectTransform;
+            _healthFill = UiKit.Box(hb, "Fill", Vector2.zero, Vector2.one, new Vector2(4f, 4f), new Vector2(-4f, -4f), UiKit.Good);
+            _healthFill.type = Image.Type.Filled; _healthFill.fillMethod = Image.FillMethod.Horizontal;
+            _healthFill.sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), Vector2.zero);
+            _health = UiKit.Text(hb, "Label", 18f, TextAlignmentOptions.Center, Color.white, true);
+            // Subtitles (bottom centre).
+            var sub = UiKit.Box(root, "Subtitles", new Vector2(0.18f, 0f), new Vector2(0.82f, 0f), new Vector2(0f, 40f), new Vector2(0f, 150f), new Color(0f, 0f, 0f, 0.55f)).rectTransform;
+            _subtitle = UiKit.Text(sub, "Text", 26f, TextAlignmentOptions.Center, Color.white);
+            // Tooltip near crosshair + crosshair.
+            UiKit.Box(root, "Crosshair", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-3f, -3f), new Vector2(3f, 3f), new Color(1f, 1f, 1f, 0.8f));
+            var tip = UiKit.Rect(root, "Tooltip", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(30f, -150f), new Vector2(560f, -20f));
+            _tooltip = UiKit.Text(tip, "Text", 22f, TextAlignmentOptions.TopLeft, Color.white);
+            // Toast (top centre) for cues / warnings.
+            _toastBg = UiKit.Box(root, "Toast", new Vector2(0.3f, 1f), new Vector2(0.7f, 1f), new Vector2(0f, -120f), new Vector2(0f, -40f), UiKit.Bad);
+            _toast = UiKit.Text(_toastBg.transform, "Text", 26f, TextAlignmentOptions.Center, Color.white, true);
+            _toastBg.gameObject.SetActive(false);
+            // Key hints (bottom-left).
+            var keys = UiKit.Rect(root, "Keys", new Vector2(0f, 0f), new Vector2(0.5f, 0f), new Vector2(24f, 8f), new Vector2(0f, 40f));
+            var kt = UiKit.Text(keys, "Text", 16f, TextAlignmentOptions.BottomLeft, new Color(1f, 1f, 1f, 0.7f));
+            kt.text = Loc.T("HUD_KEYS") + "    F1-F9 debug";
+            // Briefing card.
+            _briefPanel = UiKit.Box(root, "Briefing", new Vector2(0.2f, 0.25f), new Vector2(0.8f, 0.75f), Vector2.zero, Vector2.zero, UiKit.Panel).rectTransform;
+            _brief = UiKit.Text(_briefPanel, "Text", 28f, TextAlignmentOptions.TopLeft, Color.white);
+            _briefPanel.gameObject.SetActive(false);
+            // Report panel (built when shown).
+            _reportPanel = UiKit.Box(root, "Report", new Vector2(0.12f, 0.08f), new Vector2(0.88f, 0.92f), Vector2.zero, Vector2.zero, new Color(0.03f, 0.05f, 0.08f, 0.94f)).rectTransform;
+            _reportPanel.gameObject.SetActive(false);
+            // Mini evacuation map (bottom-right, desktop) — same widget as on the wrist.
+            _mapRoot = UiKit.Box(root, "Map", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-344f, 170f), new Vector2(-24f, 350f), UiKit.Panel).rectTransform;
+            BuildMap(_mapRoot, 320f, 180f);
+        }
+
+        void BuildWrist()
+        {
+            // Wrist panel: parented to the left XR controller when present (VR), otherwise hidden.
+            _wrist = UiKit.Canvas("HUD_Wrist", true, 5);
+            var rt = (RectTransform)_wrist.transform;
+            rt.sizeDelta = new Vector2(420f, 300f);
+            rt.localScale = Vector3.one * 0.00035f;
+            UiKit.Box(rt, "Bg", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, UiKit.Panel);
+            var top = UiKit.Rect(rt, "Top", new Vector2(0f, 0.5f), Vector2.one, Vector2.zero, Vector2.zero);
+            _wristText = UiKit.Text(top, "Text", 22f, TextAlignmentOptions.TopLeft, Color.white);
+            var map = UiKit.Rect(rt, "Map", new Vector2(0f, 0f), new Vector2(1f, 0.5f), new Vector2(10f, 10f), new Vector2(-10f, -6f));
+            BuildMap(map, 400f, 140f);
+            _wrist.gameObject.SetActive(false);
+        }
+
+        void BuildMap(RectTransform root, float w, float h)
+        {
+            var dir = BuildingDirectory.Instance;
+            if (dir == null || dir.Rooms == null) return;
+            var f = dir.Footprint;
+            float sx = w / Mathf.Max(1f, f.size.x), sz = h / Mathf.Max(1f, f.size.z);
+            foreach (var r in dir.Rooms)
+            {
+                if (r == null) continue;
+                var b = r.WorldBounds;
+                var box = UiKit.Box(root, r.roomName, new Vector2(0f, 0f), new Vector2(0f, 0f),
+                    new Vector2((b.min.x - f.min.x) * sx + 1f, (b.min.z - f.min.z) * sz + 1f), new Vector2((b.max.x - f.min.x) * sx - 1f, (b.max.z - f.min.z) * sz - 1f),
+                    r.isEscapeRoute ? new Color(0.1f, 0.55f, 0.3f, 0.9f) : new Color(0.75f, 0.78f, 0.82f, 0.85f));
+            }
+            foreach (var e in dir.Exits)
+            {
+                if (e == null) continue;
+                var p = e.transform.position;
+                UiKit.Box(root, "Exit", Vector2.zero, Vector2.zero, new Vector2((p.x - f.min.x) * sx - 5f, (p.z - f.min.z) * sz - 5f), new Vector2((p.x - f.min.x) * sx + 5f, (p.z - f.min.z) * sz + 5f), UiKit.Good);
+            }
+            var dot = UiKit.Box(root, "Player", Vector2.zero, Vector2.zero, new Vector2(-4f, -4f), new Vector2(4f, 4f), UiKit.Bad).rectTransform;
+            if (root == _mapRoot || _playerDot == null) _playerDot = dot;
+            root.gameObject.AddComponent<MapDotFollower>().Init(dot, f, sx, sz);
+        }
+
+        // ------------------------------------------------------------------ cues
+
+        void OnStep(int i)
+        {
+            if (_audio != null && stepDoneClip != null) _audio.PlayOneShot(stepDoneClip);
+            Toast("✓ " + Loc.T("HUD_DONE") + " : " + StepTitle(i), UiKit.Good, 3f);
+        }
+
+        void OnViolation(string code, string msg, DecisionSeverity sev)
+        {
+            if (_audio != null && warningClip != null) _audio.PlayOneShot(warningClip);
+            // Evaluation mode: no coaching, but safety-critical warnings still show (comfort/safety).
+            if (GameSession.Mode == TrainingMode.Evaluation && sev < DecisionSeverity.Critical) return;
+            Toast("⚠ " + msg, sev >= DecisionSeverity.Error ? UiKit.Bad : UiKit.Warn, 4f);
+        }
+
+        void OnAlarm(AlarmSource s)
+        {
+            if (_audio != null && alarmCueClip != null) _audio.PlayOneShot(alarmCueClip);
+        }
+
+        void Toast(string text, Color c, float seconds)
+        {
+            if (_toastBg == null) return;
+            _toastBg.gameObject.SetActive(true);
+            _toastBg.color = new Color(c.r * 0.6f, c.g * 0.6f, c.b * 0.6f, 0.92f);
+            _toast.text = text;
+            _toastUntil = Time.unscaledTime + seconds;
+        }
+
+        string StepTitle(int i)
+        {
+            if (_runner == null || _runner.Current == null || i < 0 || i >= _runner.StepCount) return "";
+            var s = _runner.Current.steps[i];
+            return UiKit.Pick(s.titleFR, s.titleEN, s.titleAR);
+        }
+
+        // ------------------------------------------------------------------ frame update
+
+        void Update()
+        {
+            if (_toastBg != null && _toastBg.gameObject.activeSelf && Time.unscaledTime > _toastUntil) _toastBg.gameObject.SetActive(false);
+            UpdateTooltip();
+            UpdateWristAnchor();
+            if (Time.unscaledTime < _nextUpdate) return;
+            _nextUpdate = Time.unscaledTime + 0.2f;
+            UpdatePanels();
+        }
+
+        void UpdateTooltip()
+        {
+            var f = InteractableBehaviour.Focused;
+            if (_tooltip == null) return;
+            if (f == null) { _tooltip.text = ""; return; }
+            _sb.Clear();
+            _sb.Append("<b>").Append(LocalName(f)).Append("</b>");
+            if (GameSession.Mode == TrainingMode.Guided)
+            {
+                string tip = LocalTip(f);
+                if (!string.IsNullOrEmpty(tip)) _sb.Append('\n').Append("<size=80%>").Append(tip).Append("</size>");
+            }
+            if (f is ISecondaryAction sa && !string.IsNullOrEmpty(sa.SecondaryLabel)) _sb.Append("\n<size=75%>[Q] ").Append(sa.SecondaryLabel).Append("</size>");
+            _tooltip.text = _sb.ToString();
+            UiKit.Dir(_tooltip, TextAlignmentOptions.TopLeft);
+        }
+
+        static string LocalName(InteractableBehaviour f)
+        {
+            var d = f.Definition;
+            return d != null ? UiKit.Pick(d.displayNameFR, d.displayName, d.displayNameAR) : f.DisplayName;
+        }
+
+        static string LocalTip(InteractableBehaviour f)
+        {
+            var d = f.Definition;
+            return d != null ? UiKit.Pick(d.tooltipFR, d.tooltip, d.tooltipAR) : f.GuidedTooltip;
+        }
+
+        void UpdatePanels()
+        {
+            if (_runner == null || _runner.Current == null) return;
+            var def = _runner.Current;
+            bool guided = GameSession.Mode == TrainingMode.Guided;
+            // Briefing card.
+            bool briefing = _runner.Phase == ScenarioPhase.Briefing;
+            _briefPanel.gameObject.SetActive(briefing);
+            if (briefing)
+            {
+                _brief.text = "<size=130%><b>" + UiKit.Pick(def.titleFR, def.titleEN, def.titleAR) + "</b></size>\n<color=#5cd>" + Loc.T(guided ? "HUD_GUIDED" : "HUD_EVAL") + "</color>\n\n" +
+                              UiKit.Pick(def.briefingFR, def.briefingEN, def.briefingAR) + "\n\n<size=80%>" + Loc.T("HUD_DISCLAIMER") + "</size>";
+                UiKit.Dir(_brief, TextAlignmentOptions.TopLeft);
+            }
+            // Objective.
+            int cur = _runner.CurrentStep;
+            if (cur != _shownStep)
+            {
+                _shownStep = cur;
+                if (cur >= 0)
+                {
+                    var s = def.steps[cur];
+                    _objTitle.text = "<size=60%><color=#5cd>" + Loc.T("HUD_OBJECTIVE") + "  " + (cur + 1) + "/" + def.steps.Length + "</color></size>\n" + UiKit.Pick(s.titleFR, s.titleEN, s.titleAR);
+                    _objText.text = guided ? UiKit.Pick(s.instructionFR, s.instructionEN, s.instructionAR) : "";
+                    _subtitle.text = guided ? UiKit.Pick(s.instructionFR, s.instructionEN, s.instructionAR) : UiKit.Pick(s.titleFR, s.titleEN, s.titleAR);
+                    UiKit.Dir(_objTitle, TextAlignmentOptions.TopLeft);
+                    UiKit.Dir(_objText, TextAlignmentOptions.BottomLeft);
+                    Highlight(guided ? s.highlight : null);
+                }
+                else { _objTitle.text = ""; _objText.text = ""; Highlight(null); }
+            }
+            // Timers: total + current step (expected time shown in Guided mode).
+            float stepStart = 0f;
+            for (int i = 0; i < _runner.StepCount; i++) if (_runner.IsDone(i)) stepStart = Mathf.Max(stepStart, _runner.DoneAt(i));
+            float onStep = Mathf.Max(0f, _runner.Elapsed - stepStart);
+            _sb.Clear();
+            _sb.Append(Loc.T("HUD_TIME")).Append("  ").Append(Clock(_runner.Elapsed)).Append('\n').Append("<size=75%>").Append(Loc.T("HUD_STEP")).Append("  ").Append(Clock(onStep));
+            if (guided && cur >= 0) _sb.Append(" / ").Append(Clock(def.steps[cur].expectedSeconds));
+            _sb.Append("</size>");
+            _timer.text = _sb.ToString();
+            // Air / health from smoke exposure.
+            var sensor = PlayerSmokeSensor.Instance;
+            float h = sensor != null ? sensor.Health01 : 1f;
+            _healthFill.fillAmount = h;
+            _healthFill.color = h > 0.6f ? UiKit.Good : h > 0.3f ? UiKit.Warn : UiKit.Bad;
+            _health.text = Loc.T("HUD_HEALTH") + " " + Mathf.RoundToInt(h * 100f) + "%" + (sensor != null && sensor.HeadInSmoke ? "  ▼" : "");
+            // Wrist text (VR).
+            if (_wrist.gameObject.activeSelf)
+                _wristText.text = "<b>" + _objTitle.text + "</b>\n<size=80%>" + _timer.text + "\n" + _health.text + "</size>";
+        }
+
+        static string Clock(float s)
+        {
+            int t = Mathf.Max(0, Mathf.RoundToInt(s));
+            return (t / 60).ToString("00") + ":" + (t % 60).ToString("00");
+        }
+
+        void Highlight(string name)
+        {
+            if (_highlighted != null) { _highlighted.SetGuideHighlight(false); _highlighted = null; }
+            if (_marker != null) _marker.gameObject.SetActive(false);
+            if (string.IsNullOrEmpty(name)) return;
+            Transform target = Nearest(name);
+            if (target == null) return;
+            _highlighted = target.GetComponentInChildren<InteractableBehaviour>();
+            if (_highlighted != null) _highlighted.SetGuideHighlight(true);
+            if (_marker != null) { _marker.gameObject.SetActive(true); _marker.Follow(target); }
+        }
+
+        Transform Nearest(string name)
+        {
+            var body = PlayerLocator.Body;
+            Vector3 p = body != null ? body.position : Vector3.zero;
+            if (name == "EXIT")
+            {
+                var dir = BuildingDirectory.Instance;
+                var e = dir != null ? dir.NearestOpenExit(p) : null;
+                return e != null ? e.transform : null;
+            }
+            if (name == "NPC")
+            {
+                NpcAgent best = null; float bd = float.MaxValue;
+                foreach (var a in EvacuationRegistry.All)
+                {
+                    if (a.State != NpcState.Waiting && a.State != NpcState.Frozen) continue;
+                    float d = (a.transform.position - p).sqrMagnitude;
+                    if (d < bd) { bd = d; best = a; }
+                }
+                return best != null ? best.transform : null;
+            }
+            if (!_named.TryGetValue(name, out var list) || list.Count == 0) return null;
+            Transform bestT = null; float bestD = float.MaxValue;
+            foreach (var t in list)
+            {
+                if (t == null) continue;
+                float d = (t.position - p).sqrMagnitude;
+                if (d < bestD) { bestD = d; bestT = t; }
+            }
+            return bestT;
+        }
+
+        void UpdateWristAnchor()
+        {
+            bool vr = PlayerLocator.IsVR;
+            if (_wrist.gameObject.activeSelf != vr) _wrist.gameObject.SetActive(vr);
+            _screen.gameObject.SetActive(!vr || _reportPanel.gameObject.activeSelf);
+            if (!vr) return;
+            if (_wrist.transform.parent == null)
+            {
+                var left = GameObject.Find("Left Controller");
+                if (left != null)
+                {
+                    _wrist.transform.SetParent(left.transform, false);
+                    _wrist.transform.localPosition = new Vector3(0f, 0.04f, -0.06f);
+                    _wrist.transform.localRotation = Quaternion.Euler(70f, 0f, 0f);
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ report
+
+        void ShowReport(TrainingReport r)
+        {
+            Highlight(null);
+            _reportPanel.gameObject.SetActive(true);
+            foreach (Transform c in _reportPanel) Destroy(c.gameObject);
+            var gradeBox = UiKit.Box(_reportPanel, "Grade", new Vector2(0.03f, 0.62f), new Vector2(0.25f, 0.95f), Vector2.zero, Vector2.zero, GradeColor(r.grade));
+            var g = UiKit.Text(gradeBox.transform, "Letter", 180f, TextAlignmentOptions.Center, Color.white, true);
+            g.text = r.grade;
+            var head = UiKit.Text(UiKit.Rect(_reportPanel, "Head", new Vector2(0.28f, 0.62f), new Vector2(0.97f, 0.95f), Vector2.zero, Vector2.zero), "Text", 30f, TextAlignmentOptions.TopLeft, Color.white);
+            head.text = "<size=120%><b>" + Loc.T("HUD_REPORT") + " – " + r.scenarioId + "</b></size>\n" + r.scenarioTitle + "\n" + r.outcome + "   " + Clock(r.durationSeconds) +
+                        "\n\n<b>" + r.total.ToString("0.0") + " / 100</b>   " +
+                        $"Proc {r.procedure:0} · Sécu {r.safety:0} · Tech {r.technique:0} · Évac {r.evacuation:0} · Temps {r.time:0}";
+            var body = UiKit.Text(UiKit.Rect(_reportPanel, "Body", new Vector2(0.03f, 0.16f), new Vector2(0.97f, 0.6f), Vector2.zero, Vector2.zero), "Text", 22f, TextAlignmentOptions.TopLeft, new Color(0.9f, 0.93f, 0.96f));
+            _sb.Clear();
+            foreach (var s in r.steps) _sb.Append(s.Done ? "<color=#6e6>✓</color> " : "<color=#e66>✗</color> ").Append(s.Title).Append(s.Done ? "  " + Clock(s.ActualSeconds) : "").Append('\n');
+            _sb.Append('\n');
+            int shown = 0;
+            foreach (var e in r.errorList) { if (shown++ >= 7) break; _sb.Append("<color=#fb6>").Append(e).Append("</color>\n"); }
+            _sb.Append("\nHeadcount ").Append(r.headcountOk).Append('/').Append(r.headcountTotal);
+            if (!string.IsNullOrEmpty(EvaluationController.Instance?.LastExportPath)) _sb.Append("\n<size=80%>").Append(Loc.T("HUD_EXPORTED")).Append(' ').Append(EvaluationController.Instance.LastExportPath).Append("</size>");
+            body.text = _sb.ToString();
+            UiKit.Button(_reportPanel, "Retry", Loc.T("HUD_RETRY"), new Vector2(0.05f, 0.03f), new Vector2(0.3f, 0.12f), () => SceneManager.LoadScene(SceneManager.GetActiveScene().name));
+            string next = GameSession.CampaignActive && GameSession.CampaignIndex + 1 < GameSession.CampaignOrder.Length ? GameSession.CampaignOrder[GameSession.CampaignIndex + 1] : null;
+            if (next != null)
+                UiKit.Button(_reportPanel, "Next", Loc.T("HUD_NEXT") + " → " + next, new Vector2(0.375f, 0.03f), new Vector2(0.625f, 0.12f), () =>
+                {
+                    GameSession.PendingScenario = GameSession.NextInCampaign();
+                    SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+                }, UiKit.Good);
+            UiKit.Button(_reportPanel, "Menu", Loc.T("HUD_MENU"), new Vector2(0.7f, 0.03f), new Vector2(0.95f, 0.12f), () =>
+            {
+                if (Application.CanStreamedLevelBeLoaded("MainMenu")) SceneManager.LoadScene("MainMenu");
+            }, UiKit.PanelLight);
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        static Color GradeColor(string g)
+        {
+            switch (g)
+            {
+                case "A": return new Color(0.1f, 0.6f, 0.3f);
+                case "B": return new Color(0.2f, 0.55f, 0.35f);
+                case "C": return new Color(0.6f, 0.55f, 0.1f);
+                case "D": return new Color(0.75f, 0.45f, 0.1f);
+                case "E": return new Color(0.75f, 0.3f, 0.1f);
+                default: return new Color(0.7f, 0.12f, 0.1f);
+            }
+        }
+    }
+}

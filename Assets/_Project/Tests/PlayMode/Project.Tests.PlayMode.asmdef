@@ -1,0 +1,28 @@
+{
+    "name": "Project.Tests.PlayMode",
+    "rootNamespace": "Project.Tests",
+    "references": [
+        "Project.Core",
+        "Project.Fire",
+        "Project.FS.XR",
+        "Project.FS.Environment",
+        "Project.AI",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "Project.FS.Scenario",
+        "Project.FS.Evaluation"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

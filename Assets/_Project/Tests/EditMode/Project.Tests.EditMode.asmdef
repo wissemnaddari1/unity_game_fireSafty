@@ -6,7 +6,11 @@
         "Project.FS.XR",
         "Project.Fire",
         "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
+        "UnityEditor.TestRunner",
+        "Project.FS.Evaluation",
+        "Project.FS.Scenario",
+        "Project.FS.Environment",
+        "Project.AI"
     ],
     "includePlatforms": [
         "Editor"
