@@ -351,7 +351,7 @@ namespace Project.EditorTools
             lights.Add(l);
         }
 
-        static void SetCircuit(SerializedProperty c, string name, List<Light> lights, List<Renderer> lamps)
+        public static void SetCircuit(SerializedProperty c, string name, List<Light> lights, List<Renderer> lamps)
         {
             c.FindPropertyRelative("name").stringValue = name;
             var l = c.FindPropertyRelative("lights");
@@ -364,7 +364,7 @@ namespace Project.EditorTools
 
         // =================================================================== fuel furniture
 
-        static FuelObject Fuel(GameObject go, string fuelId, float kg, FireRoom room, int circuit = -1, int gasLine = -1, params Vector3[] points)
+        public static FuelObject Fuel(GameObject go, string fuelId, float kg, FireRoom room, int circuit = -1, int gasLine = -1, params Vector3[] points)
         {
             var f = go.AddComponent<FuelObject>();
             f.fuelType = FireAssetsBuilder.Fuel(fuelId);
@@ -665,7 +665,7 @@ namespace Project.EditorTools
             EditorKit.Part("Door", PrimitiveType.Cube, go.transform, new Vector3(-0.15f, 0f, -0.017f), new Vector3(0.04f, 0.11f, 0.004f), white);
         }
 
-        static SmokeLayerVisual SmokeLayer(FireRoom room, Material layerMat, Material puffMat)
+        public static SmokeLayerVisual SmokeLayer(FireRoom room, Material layerMat, Material puffMat)
         {
             var puffs = FireAssetsBuilder.MakePS("SmokePuffs", room.transform, puffMat);
             var main = puffs.main;
@@ -689,7 +689,7 @@ namespace Project.EditorTools
             return vis;
         }
 
-        static VolumeProfile SmokeProfile()
+        public static VolumeProfile SmokeProfile()
         {
             const string path = "Assets/_Project/Settings/SmokeExposureProfile.asset";
             var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
@@ -710,13 +710,13 @@ namespace Project.EditorTools
         }
 
         /// <summary>Loaded on demand: references to assets go stale when other assets are (re)imported mid-build.</summary>
-        static FireVisual VisualPrefab()
+        public static FireVisual VisualPrefab()
         {
             var go = AssetDatabase.LoadAssetAtPath<GameObject>(FireAssetsBuilder.VisualPrefabPath);
             return go != null ? go.GetComponent<FireVisual>() : null;
         }
 
-        static void Preview(FireVisual prefab, FuelObject fuel, float intensity)
+        public static void Preview(FireVisual prefab, FuelObject fuel, float intensity)
         {
             if (prefab == null || fuel == null) throw new System.InvalidOperationException("Preview needs a FireVisual prefab and a fuel");
             var v = ((GameObject)PrefabUtility.InstantiatePrefab(prefab.gameObject)).GetComponent<FireVisual>();

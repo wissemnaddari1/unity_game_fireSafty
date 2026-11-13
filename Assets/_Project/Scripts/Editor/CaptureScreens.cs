@@ -41,6 +41,9 @@ namespace Project.EditorTools
             foreach (var s in EditorBuildSettings.scenes)
             {
                 if (!s.enabled || !File.Exists(s.path)) continue;
+                // Optional filter (iteration): CAPTURE_SCENE=FireBuilding captures only matching scenes.
+                string only = System.Environment.GetEnvironmentVariable("CAPTURE_SCENE");
+                if (!string.IsNullOrEmpty(only) && !s.path.Contains(only)) continue;
                 var scene = EditorSceneManager.OpenScene(s.path, OpenSceneMode.Single);
                 // Edit mode does not simulate particles: pre-warm fire/smoke so captures show them.
                 foreach (var ps in Object.FindObjectsByType<ParticleSystem>())

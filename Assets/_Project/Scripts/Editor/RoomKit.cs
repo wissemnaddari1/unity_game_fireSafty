@@ -230,6 +230,14 @@ namespace Project.EditorTools
             float scale = measure > 0.0001f ? size / measure : 1f;
             go.transform.localScale = Vector3.one * scale;
             b = Bounds(go);
+            // Sanity: a model whose axis convention differs (lying down) would explode in size. Reject it.
+            float maxDim = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
+            if (!byLength && maxDim > size * 5f + 1f)
+            {
+                Debug.LogWarning($"[RoomKit] {modelPath}: implausible proportions after scaling ({b.size}), skipped.");
+                Object.DestroyImmediate(go);
+                return null;
+            }
             Vector3 offset = new Vector3(go.transform.position.x - b.center.x, go.transform.position.y - b.min.y, go.transform.position.z - b.center.z);
             float floor = pos.y;
             Physics.SyncTransforms();

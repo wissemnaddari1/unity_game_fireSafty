@@ -68,6 +68,16 @@ namespace Project.EditorTools
             FacilityKit.AlarmSounder(wall, wall.position + new Vector3(-3.3f, 2.4f, -0.02f), wall.rotation);
             FacilityKit.Door(root, "TestDoor", new Vector3(3.2f, 0f, -1.2f), 90f, 0.93f, null, null, true, true, 2.1f, 25f);
 
+            // Orientation test: Kenney props at yaw 0 with a +Z arrow (top-down capture).
+            string[] k = { "desk", "chairDesk", "computerScreen", "loungeSofa", "kitchenStove", "toilet", "bookcaseClosed", "chair" };
+            var red = EditorKit.Mat("Gallery_ArrowRed", Color.red, 0.3f, 0f, new Color(1f, 0f, 0f));
+            for (int i = 0; i < k.Length; i++)
+            {
+                var pos = new Vector3(-3.5f + i * 1.0f, 0f, -1.8f);
+                RoomKit.Prop(root, RoomKit.KenneyPath(k[i]), pos, 0f, k[i] == "desk" || k[i] == "loungeSofa" ? 0.8f : 0.6f, k[i] == "desk" || k[i] == "loungeSofa");
+                EditorKit.Part("ArrowZ", PrimitiveType.Cube, root, pos + new Vector3(0f, 0.02f, 0.55f), new Vector3(0.05f, 0.02f, 0.3f), red);
+            }
+            Cap("KenneyTopDown", new Vector3(0f, 5.5f, -1.8f), new Vector3(90f, 0f, 0f));
             Cap("Extinguishers", new Vector3(-1.1f, 0.75f, -1.6f), new Vector3(12f, 0f, 0f));
             Cap("ExtCloseUp", new Vector3(-2.2f, 0.62f, -0.45f), new Vector3(8f, 25f, 0f));
             Cap("WallRight", new Vector3(1.4f, 1.55f, 0.4f), new Vector3(8f, 0f, 0f));

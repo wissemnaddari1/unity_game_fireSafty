@@ -31,11 +31,10 @@ namespace Project.EditorTools
         {
             BuildAssetsPipeline();
             PlayerRigBuilder.Build();
-            SandboxSceneBuilder.Build();
             FireAssetsBuilder.BuildAll();
-            FireLabSceneBuilder.Build();
             EquipmentBuilder.BuildAll();
             EquipmentGallery.Build();
+            BuildingBuilder.Build();
             AssetDatabase.SaveAssets();
             Debug.Log("[Build] All phase builders finished.");
         }
@@ -55,6 +54,9 @@ namespace Project.EditorTools
             EquipmentBuilder.BuildAll();
             EquipmentGallery.Build();
         });
+
+        /// <summary>Fast iteration: building scene only.</summary>
+        public static void BuildB4() => Run(BuildingBuilder.Build);
 
         public static void CaptureScreensBatch() => Run(CaptureScreens.CaptureAll);
 

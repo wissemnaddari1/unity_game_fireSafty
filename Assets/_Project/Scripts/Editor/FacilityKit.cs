@@ -110,7 +110,11 @@ namespace Project.EditorTools
         }
 
         /// <summary>Ceiling-hung lit exit sign box (double-sided), 2.3-2.5 m high.</summary>
-        public static GameObject HangingExitSign(Transform parent, Vector3 worldPos, Quaternion rot, bool arrowLeft, float ceilingY)
+        public static GameObject HangingExitSign(Transform parent, Vector3 worldPos, Quaternion rot, bool arrowLeft, float ceilingY) =>
+            HangingExitSign(parent, worldPos, rot, arrowLeft ? SignKind.ExitLeft : SignKind.ExitRight, arrowLeft ? SignKind.ExitRight : SignKind.ExitLeft, ceilingY);
+
+        /// <summary>Hanging sign with explicit artwork per face (front = local -Z side).</summary>
+        public static GameObject HangingExitSign(Transform parent, Vector3 worldPos, Quaternion rot, SignKind front, SignKind back, float ceilingY)
         {
             var go = new GameObject("ExitSign_Hanging");
             go.transform.SetParent(parent, false);
@@ -119,17 +123,17 @@ namespace Project.EditorTools
             box.transform.SetParent(go.transform, false);
             box.AddComponent<MeshFilter>().sharedMesh = ProcMesh.Save(ProcMesh.RoundedBox(new Vector3(0.42f, 0.22f, 0.06f), 0.012f), "M_ExitBox");
             box.AddComponent<MeshRenderer>().sharedMaterial = White;
-            var front = EditorKit.Part("Front", PrimitiveType.Quad, go.transform, new Vector3(0f, 0f, -0.031f), new Vector3(0.38f, 0.19f, 1f), SignMat(arrowLeft ? SignKind.ExitLeft : SignKind.ExitRight), null, false, false);
-            var back = EditorKit.Part("Back", PrimitiveType.Quad, go.transform, new Vector3(0f, 0f, 0.031f), new Vector3(0.38f, 0.19f, 1f), SignMat(arrowLeft ? SignKind.ExitRight : SignKind.ExitLeft), new Vector3(0f, 180f, 0f), false, false);
-            ExitSignRenderers.Add(front.GetComponent<Renderer>());
-            ExitSignRenderers.Add(back.GetComponent<Renderer>());
+            var frontQ = EditorKit.Part("Front", PrimitiveType.Quad, go.transform, new Vector3(0f, 0f, -0.031f), new Vector3(0.38f, 0.19f, 1f), SignMat(front), null, false, false);
+            var backQ = EditorKit.Part("Back", PrimitiveType.Quad, go.transform, new Vector3(0f, 0f, 0.031f), new Vector3(0.38f, 0.19f, 1f), SignMat(back), new Vector3(0f, 180f, 0f), false, false);
+            ExitSignRenderers.Add(frontQ.GetComponent<Renderer>());
+            ExitSignRenderers.Add(backQ.GetComponent<Renderer>());
             float drop = Mathf.Max(0.05f, ceilingY - worldPos.y - 0.11f);
             EditorKit.Part("RodL", PrimitiveType.Cylinder, go.transform, new Vector3(-0.15f, 0.11f + drop * 0.5f, 0f), new Vector3(0.006f, drop * 0.5f, 0.006f), Steel, null, false, false);
             EditorKit.Part("RodR", PrimitiveType.Cylinder, go.transform, new Vector3(0.15f, 0.11f + drop * 0.5f, 0f), new Vector3(0.006f, drop * 0.5f, 0.006f), Steel, null, false, false);
             var l = new GameObject("Glow").AddComponent<Light>();
             l.transform.SetParent(go.transform, false);
             l.transform.localPosition = new Vector3(0f, -0.2f, 0f);
-            l.type = LightType.Point; l.range = 2.2f; l.intensity = 0.35f; l.color = new Color(0.4f, 1f, 0.6f);
+            l.type = LightType.Point; l.range = 1.2f; l.intensity = 0.1f; l.color = new Color(0.4f, 1f, 0.6f);
             l.shadows = LightShadows.None; l.lightmapBakeType = LightmapBakeType.Mixed;
             return go;
         }

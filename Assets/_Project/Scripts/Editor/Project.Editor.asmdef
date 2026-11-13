@@ -21,7 +21,8 @@
         "Unity.Animation.Rigging",
         "Unity.Animation.Rigging.Editor",
         "Unity.AI.Navigation.Editor",
-        "UnityEngine.UI"
+        "UnityEngine.UI",
+        "Project.FS.Environment"
     ],
     "includePlatforms": [
         "Editor"
