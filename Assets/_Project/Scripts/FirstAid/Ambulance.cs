@@ -71,6 +71,7 @@ namespace Project.FirstAid
                 var r = rescuers[i];
                 if (r == null) continue;
                 r.gameObject.SetActive(true);
+                r.enabled = true;
                 r.Warp(transform.position + transform.right * (1.5f + i));
                 if (victimArea != null) r.SetDestination(victimArea.position + Vector3.right * (i * 1.2f - 0.6f));
                 var ca = r.GetComponent<CharacterAnimator>();

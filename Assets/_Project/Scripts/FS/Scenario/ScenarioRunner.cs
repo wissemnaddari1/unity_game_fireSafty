@@ -279,6 +279,7 @@ namespace Project.FS.Scenario
             {
                 var o = Current.steps[k];
                 if (_done[k] || o.optional || o.order >= s.order) continue;
+                if (_outSince[k] >= 0f) continue; // condition already met, only confirming stability (fire stays out)
                 Violate("ORDER_VIOLATION", "\"" + s.titleEN + "\" before \"" + o.titleEN + "\"", DecisionSeverity.Warning);
                 break;
             }

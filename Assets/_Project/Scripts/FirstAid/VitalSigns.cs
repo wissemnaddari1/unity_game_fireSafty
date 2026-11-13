@@ -85,11 +85,12 @@ namespace Project.FirstAid
             // Airway: an unresponsive person on their back can obstruct the airway (tongue / vomit).
             bool unconscious = Consciousness == Avpu.Unresponsive || Consciousness == Avpu.Pain;
             bool airwayAtRisk = unconscious && !c.RecoveryPosition && !c.AirwayOpened;
-            float targetSpO2 = 98f - SmokeDose * 30f - (airwayAtRisk ? 20f : 0f);
-            SpO2 += (targetSpO2 - SpO2) * Math.Min(1f, dt * 0.08f);
+            float targetSpO2 = 98f - SmokeDose * 30f - (airwayAtRisk ? 35f : 0f);
+            // Slow drift (time constant ~100 s): an untreated obstructed airway leads to arrest in ~2 minutes.
+            SpO2 += (targetSpO2 - SpO2) * Math.Min(1f, dt * (targetSpO2 > SpO2 ? 0.05f : 0.006f));
             RespRate += ((airwayAtRisk ? 6f : 14f + SmokeDose * 14f) - RespRate) * Math.Min(1f, dt * 0.1f);
             HeartRate += ((80f + SmokeDose * 40f + PainLevel * 2f + (SpO2 < 88f ? 25f : 0f)) - HeartRate) * Math.Min(1f, dt * 0.1f);
-            if (SpO2 < 70f) { Rhythm = Rhythm.VentricularFibrillation; ArrestSeconds = 0f; return; }
+            if (SpO2 < 65f) { Rhythm = Rhythm.VentricularFibrillation; ArrestSeconds = 0f; return; }
 
             // Consciousness improves with oxygen, worsens with hypoxia.
             if (SpO2 > 93f && SmokeDose < 0.35f && Consciousness != Avpu.Alert && Rand01(SpO2 + SmokeDose) < 0.02f * dt * 10f)

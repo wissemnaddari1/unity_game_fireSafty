@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 69482d9ff66c2e44f85622e0b6e1c38d, type: 3}
+  m_Name: Demo_ST2
+  m_EditorClassIdentifier: Project.Core::Project.Core.DemoSegmentDefinition
+  taskCode: ST2
+  title: Examination + vital signs
+  summary: Response (AVPU), breathing check 10 s, burn assessment.
+  sceneName: FireBuilding
+  spawnPointName: 
+  startStepId: FA
+  durationSeconds: 60
+  beats:
+  - "Ines: tap and call \u2192 AVPU revealed"
+  - "Open the airway, look-listen-feel 10 s \u2192 breathing rate"
+  - 'Mehdi: burn size with the palm rule, depth (blisters = 2nd degree)'
+  - 'F6 panel: live vitals model (SpO2, HR, RR, smoke dose)'

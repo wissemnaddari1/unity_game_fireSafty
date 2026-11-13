@@ -295,6 +295,24 @@ namespace Project.EditorTools
             return WriteWav("SFX_GlassBreak", Normalize(s, 0.9f));
         }
 
+        /// <summary>Two-tone ambulance siren (450 / 600 Hz alternating, French "pin-pon"), 2 s loop.</summary>
+        public static AudioClip SirenLoop()
+        {
+            int n = SampleRate * 2;
+            var s = new float[n];
+            double ph = 0;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)SampleRate;
+                float f = t < 1f ? 435f : 580f;
+                ph += 2 * Math.PI * f / SampleRate;
+                float v = (float)(Math.Sin(ph) * 0.6 + Math.Sin(ph * 2) * 0.25 + Math.Sin(ph * 3) * 0.1);
+                float edge = Mathf.Min(1f, Mathf.Min(Mathf.Abs(t - 1f), Mathf.Min(t, 2f - t)) * 40f);
+                s[i] = v * edge;
+            }
+            return WriteWav("SFX_Siren_Loop", Normalize(s, 0.8f));
+        }
+
         static float[] Crossfade(float[] s, int fade)
         {
             // Blend the tail into the head so the loop point is seamless.

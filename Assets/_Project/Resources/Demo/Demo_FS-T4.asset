@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 69482d9ff66c2e44f85622e0b6e1c38d, type: 3}
+  m_Name: Demo_FS-T4
+  m_EditorClassIdentifier: Project.Core::Project.Core.DemoSegmentDefinition
+  taskCode: FS-T4
+  title: Simulation environment
+  summary: Building, signage, equipment placement, NavMesh, VFX, VR UI, optimisation.
+  sceneName: FireBuilding
+  spawnPointName: 
+  startStepId: F3
+  durationSeconds: 60
+  beats:
+  - 'Office building: reception, open office, kitchen, TGBT, archive, stairwell, 3 exits'
+  - 'Fire + layered smoke filling the archive, then the corridor (F4: per-room smoke / temperature / O2)'
+  - "Exit signs, evacuation plans with 'vous \xEAtes ici', extinguisher every \u2264 15 m"
+  - Evacuation map + wrist panel (VR), NavMesh with carving fire obstacles
+  - 'Outside: assembly point in the car park'

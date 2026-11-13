@@ -135,7 +135,7 @@ namespace Project.FS.Evaluation
             var tip = UiKit.Rect(root, "Tooltip", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(30f, -150f), new Vector2(560f, -20f));
             _tooltip = UiKit.Text(tip, "Text", 22f, TextAlignmentOptions.TopLeft, Color.white);
             // Toast (top centre) for cues / warnings.
-            _toastBg = UiKit.Box(root, "Toast", new Vector2(0.3f, 1f), new Vector2(0.7f, 1f), new Vector2(0f, -120f), new Vector2(0f, -40f), UiKit.Bad);
+            _toastBg = UiKit.Box(root, "Toast", new Vector2(0.36f, 1f), new Vector2(0.79f, 1f), new Vector2(0f, -120f), new Vector2(0f, -40f), UiKit.Bad);
             _toast = UiKit.Text(_toastBg.transform, "Text", 26f, TextAlignmentOptions.Center, Color.white, true);
             _toastBg.gameObject.SetActive(false);
             // Key hints (bottom-left).
@@ -217,7 +217,7 @@ namespace Project.FS.Evaluation
 
         void Toast(string text, Color c, float seconds)
         {
-            if (_toastBg == null) return;
+            if (_toastBg == null || (_reportPanel != null && _reportPanel.gameObject.activeSelf)) return;
             _toastBg.gameObject.SetActive(true);
             _toastBg.color = new Color(c.r * 0.6f, c.g * 0.6f, c.b * 0.6f, 0.92f);
             _toast.text = text;
@@ -277,6 +277,8 @@ namespace Project.FS.Evaluation
             if (_runner == null || _runner.Current == null) return;
             var def = _runner.Current;
             bool guided = GameSession.Mode == TrainingMode.Guided;
+            if (_mapRoot != null && !_reportPanel.gameObject.activeSelf && _mapRoot.gameObject.activeSelf != def.requireEvacuation)
+                _mapRoot.gameObject.SetActive(def.requireEvacuation);
             // Briefing card.
             bool briefing = _runner.Phase == ScenarioPhase.Briefing;
             _briefPanel.gameObject.SetActive(briefing);
@@ -397,6 +399,12 @@ namespace Project.FS.Evaluation
         {
             Highlight(null);
             _reportPanel.gameObject.SetActive(true);
+            _reportPanel.SetAsLastSibling();
+            if (_mapRoot != null) _mapRoot.gameObject.SetActive(false);
+            // The report owns the screen: no objective / toast / subtitle bleeding through or on top.
+            _toastBg.gameObject.SetActive(false);
+            _objTitle.transform.parent.gameObject.SetActive(false);
+            _subtitle.transform.parent.gameObject.SetActive(false);
             foreach (Transform c in _reportPanel) Destroy(c.gameObject);
             var gradeBox = UiKit.Box(_reportPanel, "Grade", new Vector2(0.03f, 0.62f), new Vector2(0.25f, 0.95f), Vector2.zero, Vector2.zero, GradeColor(r.grade));
             var g = UiKit.Text(gradeBox.transform, "Letter", 180f, TextAlignmentOptions.Center, Color.white, true);
@@ -414,6 +422,7 @@ namespace Project.FS.Evaluation
             _sb.Append("\nHeadcount ").Append(r.headcountOk).Append('/').Append(r.headcountTotal);
             if (!string.IsNullOrEmpty(EvaluationController.Instance?.LastExportPath)) _sb.Append("\n<size=80%>").Append(Loc.T("HUD_EXPORTED")).Append(' ').Append(EvaluationController.Instance.LastExportPath).Append("</size>");
             body.text = _sb.ToString();
+            body.enableAutoSizing = true; body.fontSizeMin = 14f; body.fontSizeMax = 22f;
             UiKit.Button(_reportPanel, "Retry", Loc.T("HUD_RETRY"), new Vector2(0.05f, 0.03f), new Vector2(0.3f, 0.12f), () => SceneManager.LoadScene(SceneManager.GetActiveScene().name));
             string next = GameSession.CampaignActive && GameSession.CampaignIndex + 1 < GameSession.CampaignOrder.Length ? GameSession.CampaignOrder[GameSession.CampaignIndex + 1] : null;
             if (next != null)

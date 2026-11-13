@@ -97,7 +97,8 @@ namespace Project.EditorTools
             go.transform.localRotation = localRot;
             var panel = EditorKit.Part("Panel", PrimitiveType.Quad, go.transform, new Vector3(0f, 0f, 0.004f), new Vector3(w, height, 1f), SignMat(kind), new Vector3(0f, 180f, 0f), false, false);
             panel.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
-            EditorKit.Part("Backing", PrimitiveType.Cube, go.transform, new Vector3(0f, 0f, 0.001f), new Vector3(w + 0.01f, height + 0.01f, 0.003f), White, null, false, false);
+            float capH = caption ? 0.09f : 0f;
+            EditorKit.Part("Backing", PrimitiveType.Cube, go.transform, new Vector3(0f, -capH * 0.5f, 0.001f), new Vector3(Mathf.Max(w, caption ? Mathf.Max(w * 1.6f, 0.35f) : w) + 0.01f, height + capH + 0.01f, 0.003f), White, null, false, false);
             if (wide) ExitSignRenderers.Add(panel.GetComponent<Renderer>());
             if (caption)
             {

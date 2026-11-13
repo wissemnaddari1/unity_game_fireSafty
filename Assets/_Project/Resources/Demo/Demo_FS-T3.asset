@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 69482d9ff66c2e44f85622e0b6e1c38d, type: 3}
+  m_Name: Demo_FS-T3
+  m_EditorClassIdentifier: Project.Core::Project.Core.DemoSegmentDefinition
+  taskCode: FS-T3
+  title: Guidance + evaluation
+  summary: Guided vs Evaluation, cues, timers, errors, score, A-F report, JSON/TXT export.
+  sceneName: FireBuilding
+  spawnPointName: 
+  startStepId: F1
+  durationSeconds: 60
+  beats:
+  - 'Evaluation mode: objective + timers only, no hints (M toggles in F3 panel)'
+  - 'Errors detected live: wrong agent, order, hazards, lift, re-entry'
+  - 'F3 panel: live score by category (procedure, safety, technique, evacuation, time)'
+  - 'At the end: report screen, grade A-F, timeline, fire statistics'
+  - Exported to persistentDataPath/Reports as JSON + TXT

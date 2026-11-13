@@ -144,8 +144,53 @@ namespace Project.EditorTools
             EditorUtility.SetDirty(f3);
             list.Add(f3);
 
+            // ---------------- FA: first aid for the fire victims (ST1-ST4) ----------------
+            var fa = Make("FA");
+            fa.titleEN = "First aid: burn and smoke victims"; fa.titleFR = "Premiers secours : brûlé et intoxiqué"; fa.titleAR = "الإسعافات الأولية: مصاب بحروق ومختنق بالدخان";
+            fa.briefingEN = "The fire brigade has brought two colleagues out to the first-aid point. Mehdi has a burnt forearm and breathed smoke; Ines is unresponsive after inhaling smoke. Protect yourself, examine, alert 198, give the right first aid and hand over to the Protection civile.";
+            fa.briefingFR = "Les pompiers ont sorti deux collègues au point de secours. Mehdi a l'avant-bras brûlé et a respiré des fumées ; Ines ne répond plus après avoir inhalé de la fumée. Protégez-vous, faites le bilan, alertez le 198, faites les bons gestes et transmettez à la Protection civile.";
+            fa.briefingAR = "أخرج رجال الإطفاء زميلين إلى نقطة الإسعاف. مهدي مصاب بحرق في ساعده واستنشق الدخان، وإيناس لا تستجيب. احم نفسك، افحص، اتصل بالرقم 198، قدم الإسعاف المناسب وسلّم الحالة للحماية المدنية.";
+            fa.spawnAnchor = "Spawn_Outside";
+            fa.fires = new FireSetup[0];
+            fa.blockedExits = new string[0];
+            fa.detectorDelay = 0f;
+            fa.requireEvacuation = false;
+            fa.requireHeadcount = false;
+            fa.timeLimit = 600f;
+            fa.steps = new[]
+            {
+                Step("FA-1", 1, StepCondition.EventCode, "GLOVES_ON", -1, "ST1 Protect yourself: gloves", "ST1 Se protéger : gants", "ارتد القفازات",
+                    "Scene safe (outside, no smoke). Put on gloves before touching anyone.", "Zone sûre (dehors, sans fumée). Mettre des gants avant tout contact.", "المكان آمن. ارتد القفازات قبل لمس المصاب.", "GlovesBox", 30f, 5),
+                Step("FA-2", 2, StepCondition.EventCode, "FA_RESPONSE_CHECKED", -1, "ST2 Check Ines' response", "ST2 Vérifier la conscience d'Ines", "تحقق من وعي إيناس",
+                    "Tap the shoulders, ask loudly: can you hear me? (key 1)", "Taper les épaules, demander fort : vous m'entendez ? (touche 1)", "اضرب الكتفين واسأل بصوت عال.", "NPC_Ines", 30f, 10),
+                Step("FA-3", 3, StepCondition.EventCode, "FA_BREATHING_CHECKED", -1, "ST2 Open the airway, check breathing (10 s)", "ST2 Libérer les voies aériennes, vérifier la respiration (10 s)", "افتح مجرى الهواء وتحقق من التنفس",
+                    "Head tilt, chin lift; look, listen, feel for 10 seconds (key 2).", "Bascule de la tête, menton levé ; regarder, écouter, sentir 10 s (touche 2).", "أمل الرأس وارفع الذقن، انظر واستمع 10 ثوان.", "NPC_Ines", 30f, 10),
+                Step("FA-4", 4, StepCondition.EventCode, "FA_CALL_DONE", -1, "ST4 Alert 198 Protection civile", "ST4 Alerter le 198 Protection civile", "اتصل بالحماية المدنية 198",
+                    "P: dial 198, give address, what happened, number and state of victims, actions, call-back number.", "P : composer le 198, donner adresse, ce qui s'est passé, nombre et état des victimes, gestes, numéro.", "اتصل بالرقم 198 وأعط العنوان وعدد المصابين وحالتهم.", null, 60f, 15),
+                Step("FA-5", 5, StepCondition.EventCode, "FA_RECOVERY_POSITION", -1, "ST3 Ines breathing: recovery position", "ST3 Ines respire : PLS", "وضعية الأمان الجانبية",
+                    "Unconscious but breathing: roll her on her side, head tilted back, monitor (key 4).", "Inconsciente qui respire : la mettre sur le côté, tête basculée, surveiller (touche 4).", "فاقدة للوعي وتتنفس: ضعها على جانبها وراقبها.", "NPC_Ines", 40f, 15),
+                Step("FA-6", 6, StepCondition.EventCode, "FA_BURN_ASSESSED", -1, "ST2 Assess Mehdi's burn", "ST2 Évaluer la brûlure de Mehdi", "قيّم حرق مهدي",
+                    "Size with the palm rule (palm = 1 %), depth: blisters = 2nd degree (key 3).", "Surface avec la paume (= 1 %), profondeur : cloques = 2e degré (touche 3).", "قدّر المساحة بكف اليد ودرجة الحرق.", "NPC_Mehdi", 30f, 5),
+                Step("FA-7", 7, StepCondition.EventCode, "FA_COOLING_STARTED", -1, "ST3 Cool the burn with running water", "ST3 Refroidir la brûlure à l'eau courante", "برّد الحرق بماء جار",
+                    "Cool (15-25 °C) running water at the water station. Never ice, butter or creams (key 5).", "Eau courante tempérée (15-25 °C) au point d'eau. Jamais de glace, beurre ou crème (touche 5).", "ماء جار فاتر. لا ثلج ولا زبدة.", "WaterStation", 40f, 15),
+                Step("FA-8", 8, StepCondition.EventCode, "FA_COOLING_DONE", -1, "ST3 Keep cooling 20 minutes", "ST3 Refroidir 20 minutes", "واصل التبريد 20 دقيقة",
+                    "Keep the burn under water for 20 minutes (accelerated). Do not pop blisters.", "Garder sous l'eau 20 minutes (accéléré). Ne pas percer les cloques.", "استمر 20 دقيقة. لا تفقأ الفقاعات.", "NPC_Mehdi", 120f, 15),
+                Step("FA-9", 9, StepCondition.EventCode, "FA_DRESSING", -1, "ST3 Cover with a clean dressing", "ST3 Couvrir d'un pansement propre", "غطّ الحرق بضمادة نظيفة",
+                    "Sterile non-stick dressing or cling film, loosely. Never remove stuck clothing (key 6).", "Compresse stérile non adhérente ou film alimentaire, sans serrer. Ne pas retirer ce qui colle (touche 6).", "ضمادة معقمة أو غشاء بلاستيكي دون شد.", "FirstAidKit", 30f, 10),
+                Step("FA-10", 10, StepCondition.EventCode, "FA_KEEP_WARM", -1, "ST3 Keep them warm (foil blanket)", "ST3 Couvrir (couverture de survie)", "غطّهم ببطانية حرارية",
+                    "Prevent hypothermia, keep monitoring breathing (key 7).", "Éviter l'hypothermie, surveiller la respiration (touche 7).", "تجنب انخفاض الحرارة.", "FirstAidKit", 30f, 5, true),
+                Step("FA-11", 11, StepCondition.EventCode, "FA_CPR_STARTED", -1, "If breathing stops: CPR", "Si arrêt respiratoire : RCP", "إذا توقف التنفس: إنعاش قلبي",
+                    "30 compressions, 5-6 cm, 100-120/min (Space / push), until the AED is ready.", "30 compressions, 5-6 cm, 100-120/min (Espace / pousser) jusqu'au DAE.", "30 ضغطة بعمق 5-6 سم.", "NPC_Ines", 60f, 10, true),
+                Step("FA-12", 12, StepCondition.EventCode, "FA_AED_SHOCK", -1, "If shock advised: AED shock", "Si choc conseillé : choc DAE", "صدمة بجهاز إزالة الرجفان",
+                    "Pads on bare chest, nobody touches during analysis, press the flashing button.", "Électrodes sur thorax nu, personne ne touche pendant l'analyse, appuyer sur le bouton clignotant.", "لا أحد يلمس المصاب أثناء التحليل.", "AED", 60f, 10, true),
+                Step("FA-13", 13, StepCondition.EventCode, "FA_HANDOVER", -1, "ST4 Hand over to the Protection civile (MIST)", "ST4 Transmettre à la Protection civile (MIST)", "سلّم الحالة للحماية المدنية",
+                    "H near the ambulance: Mechanism, Injuries, Signs, Treatment given.", "H près de l'ambulance : Mécanisme, Lésions, Signes, Traitement.", "الآلية، الإصابات، العلامات، العلاج.", "Ambulance", 60f, 15),
+            };
+            EditorUtility.SetDirty(fa);
+            list.Add(fa);
+
             AssetDatabase.SaveAssets();
-            Debug.Log("[Scenarios] Library: F1, F2, F3 in " + Dir);
+            Debug.Log("[Scenarios] Library: F1, F2, F3, FA in " + Dir);
             return list;
         }
 

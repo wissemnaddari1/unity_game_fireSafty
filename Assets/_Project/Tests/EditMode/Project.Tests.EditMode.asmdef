@@ -10,7 +10,8 @@
         "Project.FS.Evaluation",
         "Project.FS.Scenario",
         "Project.FS.Environment",
-        "Project.AI"
+        "Project.AI",
+        "Project.FirstAid"
     ],
     "includePlatforms": [
         "Editor"

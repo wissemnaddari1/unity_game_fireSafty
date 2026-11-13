@@ -84,7 +84,9 @@ namespace Project.FS.Evaluation
             colors.pressedColor = new Color(0.8f, 0.8f, 0.8f, 1f);
             b.colors = colors;
             b.onClick.AddListener(() => onClick());
-            var t = Text(img.transform, "Label", 26f, TextAlignmentOptions.Center, new Color(0.03f, 0.05f, 0.08f), true);
+            Color bg = color ?? Accent;
+            bool darkBg = bg.r * 0.3f + bg.g * 0.59f + bg.b * 0.11f < 0.45f;
+            var t = Text(img.transform, "Label", 26f, TextAlignmentOptions.Center, darkBg ? Color.white : new Color(0.03f, 0.05f, 0.08f), true);
             t.text = label;
             return b;
         }

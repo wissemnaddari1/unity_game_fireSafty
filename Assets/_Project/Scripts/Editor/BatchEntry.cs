@@ -36,6 +36,7 @@ namespace Project.EditorTools
             EquipmentBuilder.BuildAll();
             EquipmentGallery.Build();
             BuildingBuilder.Build();
+            MenuBuilder.Build();
             AssetDatabase.SaveAssets();
             Debug.Log("[Build] All phase builders finished.");
         }
@@ -58,6 +59,14 @@ namespace Project.EditorTools
 
         /// <summary>Fast iteration: building scene only.</summary>
         public static void BuildB4() => Run(BuildingBuilder.Build);
+
+        /// <summary>B8: equipment (AED), building with first-aid systems, main menu + demo segments.</summary>
+        public static void BuildB8() => Run(() =>
+        {
+            EquipmentBuilder.BuildAll();
+            BuildingBuilder.Build();
+            MenuBuilder.Build();
+        });
 
         /// <summary>Characters + player rig + building (NPCs placed).</summary>
         public static void BuildB5() => Run(() =>

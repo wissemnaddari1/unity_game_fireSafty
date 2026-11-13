@@ -90,8 +90,12 @@ namespace Project.AI
             NavAgentRegistry.Count--;
         }
 
+        bool _scripted;
+
         void Start()
         {
+            // A scenario may already have placed this person (victim, already at the assembly point).
+            if (_scripted) return;
             if (personality == NpcPersonality.Victim) Enter(NpcState.Incapacitated);
             else SetWorking();
         }
@@ -122,6 +126,7 @@ namespace Project.AI
         /// <summary>Scenario setup (first-aid level): already evacuated, standing at the assembly point.</summary>
         public void ForceAtAssembly()
         {
+            _scripted = true;
             if (_agent.enabled) _agent.enabled = false;
             IsOutside = true;
             Enter(NpcState.AtAssembly);
@@ -129,9 +134,10 @@ namespace Project.AI
 
         public void SetVictim(bool lyingDown)
         {
+            _scripted = true;
             personality = NpcPersonality.Victim;
             Enter(NpcState.Incapacitated);
-            _anim?.SetAction(lyingDown ? CharAction.LieDown : CharAction.Sit);
+            _anim?.SnapTo(lyingDown ? CharAction.LieDown : CharAction.Sit);
         }
 
         public void TeleportTo(Vector3 p, float yaw)

@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 69482d9ff66c2e44f85622e0b6e1c38d, type: 3}
+  m_Name: Demo_ST4
+  m_EditorClassIdentifier: Project.Core::Project.Core.DemoSegmentDefinition
+  taskCode: ST4
+  title: Alert + Protection civile
+  summary: Call 198, message items, ambulance, MIST handover.
+  sceneName: FireBuilding
+  spawnPointName: 
+  startStepId: FA
+  durationSeconds: 60
+  beats:
+  - "P: dial 198 (Protection civile) \u2014 190 SAMU also accepted"
+  - 'Give the 6 message items: address, what, how many, state, actions, call-back'
+  - "Ambulance dispatched: arrives with beacons (\u2264 3 Hz) and siren"
+  - "H: MIST handover to the team leader \u2192 report"
+  - 'F8 panel: call, ambulance ETA, handover'

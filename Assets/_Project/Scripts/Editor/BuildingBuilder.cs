@@ -90,6 +90,7 @@ namespace Project.EditorTools
             Npcs();
             Directory();
             TrainingSystems();
+            FirstAidSystems();
             Player();
             CapturePoints();
 
@@ -1364,7 +1365,7 @@ namespace Project.EditorTools
             Anchor("NPC_Copy", new Vector3(28.0f, 0f, 14.4f), 0f);
             Anchor("Victim_Kitchen", new Vector3(26.5f, 0f, 1.6f), 0f);
             Anchor("Victim_Corridor", new Vector3(16.5f, 0f, 8.2f), 90f);
-            Anchor("FirstAid_Station", new Vector3(8f, 0f, -14f), 0f);
+            Anchor("FirstAid_Station", new Vector3(17f, 0f, -15.8f), 0f);
             Anchor("Ambulance_Bay", new Vector3(24f, 0f, -16f), 90f);
             foreach (var fuel in Object.FindObjectsByType<FuelObject>())
                 if (fuel.name.StartsWith("Fire_")) s_AnchorList.Add(fuel.transform);
@@ -1485,6 +1486,140 @@ namespace Project.EditorTools
                 return PrefabUtility.SaveAsPrefabAsset(root, path).GetComponent<Project.FS.Evaluation.GuideMarker>();
             }
             finally { Object.DestroyImmediate(root); }
+        }
+
+        /// <summary>B8: first-aid point (table, kit, gloves, AED, water), AED cabinet in reception, ambulance with
+        /// rescuers, emergency call, first-aid director + HUD, ST1-ST4 debug panels (F5-F8).</summary>
+        static void FirstAidSystems()
+        {
+            var fa = Child(s_Root, "FirstAid");
+            var station = s_AnchorList.Find(t => t.name == "FirstAid_Station");
+            Vector3 c = station != null ? station.position : new Vector3(8f, 0f, -14f);
+            Physics.SyncTransforms();
+            var table = RoomKit.Prop(fa, RoomKit.KenneyPath("table"), c + new Vector3(0f, 0f, 1.6f), 0f, 1.2f, true);
+            Physics.SyncTransforms();
+            float top = table != null ? RoomKit.Bounds(table).max.y : 0.75f;
+            void OnTable(string prefab, Vector3 off, float yaw)
+            {
+                var pf = EquipmentBuilder.Prefab(prefab);
+                if (pf == null) return;
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(pf, fa);
+                go.transform.SetPositionAndRotation(c + new Vector3(off.x, top + 0.005f, 1.6f + off.z), Quaternion.Euler(0f, yaw, 0f));
+            }
+            OnTable("FirstAidKit", new Vector3(-0.35f, 0f, 0f), 180f);
+            OnTable("GlovesBox", new Vector3(0.15f, 0f, 0.1f), 170f);
+            OnTable("AED", new Vector3(0.45f, 0f, -0.05f), 190f);
+            FacilityKit.WallSign(fa, "FirstAidPointSign", FacilityKit.SignKind.FirstAid, c + new Vector3(0f, 2.1f, 2.3f), Quaternion.Euler(0f, 180f, 0f), 0.4f);
+            EditorKit.Part("SignPole", PrimitiveType.Cylinder, fa, c + new Vector3(0f, 1.0f, 2.32f), new Vector3(0.06f, 1.0f, 0.06f), EditorKit.Mat("Out_PoleGrey", new Color(0.55f, 0.56f, 0.58f), 0.5f, 0.7f));
+            // Water point: barrel + hose, cool running water within reach of both victims.
+            var water = new GameObject("WaterStation");
+            water.transform.SetParent(fa, false);
+            water.transform.position = c + new Vector3(0f, 0f, -1.6f);
+            var barrel = new GameObject("Barrel");
+            barrel.transform.SetParent(water.transform, false);
+            barrel.AddComponent<MeshFilter>().sharedMesh = ProcMesh.Save(ProcMesh.Lathe(new[]
+            {
+                new Vector2(0.27f, 0f), new Vector2(0.3f, 0.05f), new Vector2(0.3f, 0.4f), new Vector2(0.31f, 0.45f), new Vector2(0.3f, 0.5f), new Vector2(0.3f, 0.85f), new Vector2(0.26f, 0.9f), new Vector2(0f, 0.9f)
+            }, 28, true, false), "M_WaterBarrel");
+            barrel.AddComponent<MeshRenderer>().sharedMaterial = EditorKit.Mat("FA_BarrelBlue", new Color(0.1f, 0.35f, 0.75f), 0.55f);
+            barrel.AddComponent<CapsuleCollider>().radius = 0.3f;
+            var hose = new GameObject("Hose");
+            hose.transform.SetParent(water.transform, false);
+            hose.AddComponent<MeshFilter>().sharedMesh = ProcMesh.Save(ProcMesh.Tube(new[]
+            {
+                new Vector3(0.25f, 0.8f, 0f), new Vector3(0.5f, 0.6f, 0.2f), new Vector3(0.7f, 0.05f, 0.4f), new Vector3(1.2f, 0.03f, 0.9f), new Vector3(1.0f, 0.03f, 1.3f)
+            }, 0.018f, 8, 5), "M_GardenHose");
+            hose.AddComponent<MeshRenderer>().sharedMaterial = EditorKit.Mat("FA_HoseGreen", new Color(0.15f, 0.5f, 0.2f), 0.4f);
+            for (int i = 0; i < 6; i++)
+                EditorKit.Part("Bottle" + i, PrimitiveType.Cylinder, water.transform, new Vector3(-0.5f - (i % 3) * 0.1f, 0.15f, (i / 3) * 0.1f), new Vector3(0.08f, 0.15f, 0.08f),
+                    EditorKit.Mat("FA_BottleBlue", new Color(0.6f, 0.8f, 0.95f, 0.6f), 0.9f));
+            water.AddComponent<Project.FirstAid.WaterSource>().radius = 3.6f;
+            TextKit.Label(water.transform, "Label", "EAU / WATER / " + ArabicShaper.Shape("ماء"), new Vector3(0f, 1.0f, -0.32f), Vector3.zero, 0.05f, Color.white, 1f, 0.12f);
+            // Cooling with running water is also possible at the kitchen sink and the hose reel.
+            AddWater(new Vector3(24.5f, 0.9f, 0.5f), 1.8f);
+            AddWater(new Vector3(12f, 1f, 9.0f), 2.5f);
+            // AED cabinet in reception (under the AED sign).
+            RoomKit.Slab(fa, "AedShelf", new Vector3(6.8f, 1.0f, 6.78f), new Vector3(0.45f, 0.03f, 0.3f), EditorKit.Mat("FA_ShelfGreen", new Color(0.05f, 0.5f, 0.3f), 0.5f), 1f);
+            var aedPf = EquipmentBuilder.Prefab("AED");
+            if (aedPf != null)
+            {
+                var a = (GameObject)PrefabUtility.InstantiatePrefab(aedPf, fa);
+                a.transform.SetPositionAndRotation(new Vector3(6.8f, 1.02f, 6.78f), Quaternion.Euler(0f, 180f, 0f));
+            }
+
+            // Ambulance + rescuers.
+            var road = Anchor("Ambulance_Road", new Vector3(58f, 0f, -16f), -90f);
+            var bay = s_AnchorList.Find(t => t.name == "Ambulance_Bay");
+            var amb = new GameObject("Ambulance");
+            amb.transform.SetParent(s_Outside, false);
+            var model = RoomKit.Prop(amb.transform, EditorUtil.ImportedRoot + "/Kenney/CarKit/ambulance.fbx", Vector3.zero, 0f, 5.4f, true, false, false, false);
+            var box = amb.AddComponent<BoxCollider>();
+            box.center = new Vector3(0f, 1.2f, 0f); box.size = new Vector3(2.2f, 2.4f, 5.4f);
+            var beacons = new List<Light>();
+            foreach (float x in new[] { -0.6f, 0.6f })
+            {
+                var l = new GameObject("Beacon").AddComponent<Light>();
+                l.transform.SetParent(amb.transform, false);
+                l.transform.localPosition = new Vector3(x, 2.7f, 1.8f);
+                l.type = LightType.Point; l.range = 9f; l.intensity = 4f; l.color = new Color(0.15f, 0.35f, 1f); l.shadows = LightShadows.None;
+                beacons.Add(l);
+            }
+            TextKit.Label(amb.transform, "Livery", "PROTECTION CIVILE  198  " + ArabicShaper.Shape("الحماية المدنية"), new Vector3(1.12f, 1.4f, 0f), new Vector3(0f, -90f, 0f), 0.14f, new Color(0.75f, 0.1f, 0.08f), 4.5f, 0.4f);
+            var siren = amb.AddComponent<AudioSource>();
+            siren.clip = ProceduralMedia.SirenLoop();
+            siren.loop = true; siren.playOnAwake = false; siren.spatialBlend = 1f; siren.minDistance = 6f; siren.maxDistance = 90f;
+            var rescuers = new List<NavMeshAgent>();
+            string[] crew = { "Man_Worker", "Woman_Worker" };
+            for (int i = 0; i < crew.Length; i++)
+            {
+                var pf = CharacterBuilder.NpcPrefab(crew[i]);
+                if (pf == null) continue;
+                var r = (GameObject)PrefabUtility.InstantiatePrefab(pf, fa);
+                PrefabUtility.UnpackPrefabInstance(r, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+                r.name = "Rescuer_" + (i + 1);
+                foreach (var comp in new System.Type[] { typeof(XRInteractableBridge), typeof(XRSimpleInteractable), typeof(NpcInteraction), typeof(NpcAgent) })
+                {
+                    var cmp = r.GetComponent(comp);
+                    if (cmp != null) Object.DestroyImmediate(cmp);
+                }
+                r.transform.position = new Vector3(60f + i, 0f, -16f);
+                rescuers.Add(r.GetComponent<NavMeshAgent>());
+            }
+            var ambComp = amb.AddComponent<Project.FirstAid.Ambulance>();
+            EditorKit.Wire(ambComp, "road", road);
+            EditorKit.Wire(ambComp, "bay", bay);
+            EditorKit.WireArray(ambComp, "beacons", beacons.ToArray());
+            EditorKit.Wire(ambComp, "siren", siren);
+            EditorKit.WireArray(ambComp, "rescuers", rescuers.ToArray());
+            EditorKit.Wire(ambComp, "victimArea", station);
+            amb.transform.SetPositionAndRotation(road.position, road.rotation);
+
+            var sys = new GameObject("FirstAidSystems");
+            sys.transform.SetParent(s_Systems, false);
+            var call = sys.AddComponent<Project.FirstAid.EmergencyCall>();
+            EditorKit.Wire(call, "ambulance", ambComp);
+            sys.AddComponent<Project.FirstAid.FirstAidDirector>();
+            sys.AddComponent<Project.FirstAid.FirstAidHUD>();
+            sys.AddComponent<Project.Campaign.DemoDirector>();
+            var keys = new[] { Key.F5, Key.F6, Key.F7, Key.F8 };
+            string[] titles = { "Scene safety + situation", "Examination + vitals", "Gestures + objects + validation", "Alert + Protection civile handover" };
+            for (int i = 0; i < 4; i++)
+            {
+                var p = new GameObject("Debug_ST" + (i + 1)).AddComponent<Project.FirstAid.FirstAidDebugPanel>();
+                p.transform.SetParent(s_Systems, false);
+                ConfigurePanel(p, "ST" + (i + 1), titles[i], keys[i]);
+                var so = new SerializedObject(p);
+                so.FindProperty("task").enumValueIndex = i;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+        }
+
+        static void AddWater(Vector3 pos, float radius)
+        {
+            var w = new GameObject("WaterPoint");
+            w.transform.SetParent(s_Systems, false);
+            w.transform.position = pos;
+            w.AddComponent<Project.FirstAid.WaterSource>().radius = radius;
         }
 
         static void Directory()

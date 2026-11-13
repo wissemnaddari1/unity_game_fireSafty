@@ -25,7 +25,9 @@
         "Project.FS.Environment",
         "Project.AI",
         "Project.FS.Scenario",
-        "Project.FS.Evaluation"
+        "Project.FS.Evaluation",
+        "Project.FirstAid",
+        "Project.Campaign"
     ],
     "includePlatforms": [
         "Editor"

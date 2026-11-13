@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 69482d9ff66c2e44f85622e0b6e1c38d, type: 3}
+  m_Name: Demo_ST3
+  m_EditorClassIdentifier: Project.Core::Project.Core.DemoSegmentDefinition
+  taskCode: ST3
+  title: Gestures + objects + validation
+  summary: Recovery position, burn cooling 20 min, dressing, CPR + AED if arrest.
+  sceneName: FireBuilding
+  spawnPointName: 
+  startStepId: FA
+  durationSeconds: 60
+  beats:
+  - "Unconscious + breathing \u2192 recovery position"
+  - 'Burn: cool running water 20 min (accelerated), never ice / butter / popping blisters'
+  - Cover with a clean dressing, foil blanket
+  - 'If breathing stops: CPR 100-120/min (Space / push) + AED voice prompts, shock'
+  - 'F7 panel: every gesture validated + logged'

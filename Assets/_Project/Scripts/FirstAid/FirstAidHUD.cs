@@ -46,7 +46,7 @@ namespace Project.FirstAid
             _dialog = UiKit.Text(_dialogBox, "Text", 24f, TextAlignmentOptions.TopLeft, Color.white);
             _dialogBox.gameObject.SetActive(false);
             _actions = _card;
-            Victim.Message += (v, t) => Prompt(v.displayName + " : " + t);
+            Victim.Message += OnVictimMessage;
             AedUnit.Prompt += Prompt;
             _canvas.gameObject.SetActive(false);
         }
@@ -54,7 +54,10 @@ namespace Project.FirstAid
         void OnDestroy()
         {
             AedUnit.Prompt -= Prompt;
+            Victim.Message -= OnVictimMessage;
         }
+
+        void OnVictimMessage(Victim v, string t) => Prompt(v.displayName + " : " + t);
 
         void Prompt(string text)
         {
@@ -67,7 +70,8 @@ namespace Project.FirstAid
         bool Active()
         {
             var r = ScenarioRunner.Instance;
-            return r != null && r.Current != null && r.Current.id == "FA";
+            // Hidden once the report is up (it owns the screen).
+            return r != null && r.Current != null && r.Current.id == "FA" && r.Phase != ScenarioPhase.Completed && r.Phase != ScenarioPhase.Failed;
         }
 
         void Update()

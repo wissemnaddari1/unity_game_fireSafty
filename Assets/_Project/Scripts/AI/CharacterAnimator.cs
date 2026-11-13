@@ -69,6 +69,13 @@ namespace Project.AI
             _anim.SetInteger(s_Action, (int)a);
         }
 
+        /// <summary>Jump straight to the end pose of a full-body action (victim found lying, not falling).</summary>
+        public void SnapTo(CharAction a)
+        {
+            SetAction(a);
+            if (_anim != null && _anim.isActiveAndEnabled) _anim.Play(a.ToString(), 0, 1f);
+        }
+
         public void SetUpper(UpperAction u)
         {
             if (Upper == u) return;

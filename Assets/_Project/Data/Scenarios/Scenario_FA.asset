@@ -1,0 +1,239 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c638ad71d9d7af843b00adc8c7db8adc, type: 3}
+  m_Name: Scenario_FA
+  m_EditorClassIdentifier: Project.FS.Scenario::Project.FS.Scenario.ScenarioDefinition
+  id: FA
+  titleFR: "Premiers secours : br\xFBl\xE9 et intoxiqu\xE9"
+  titleEN: 'First aid: burn and smoke victims'
+  titleAR: "\u0627\u0644\u0625\u0633\u0639\u0627\u0641\u0627\u062A \u0627\u0644\u0623\u0648\u0644\u064A\u0629: \u0645\u0635\u0627\u0628 \u0628\u062D\u0631\u0648\u0642 \u0648\u0645\u062E\u062A\u0646\u0642 \u0628\u0627\u0644\u062F\u062E\u0627\u0646"
+  briefingFR: "Les pompiers ont sorti deux coll\xE8gues au point de secours. Mehdi a l'avant-bras br\xFBl\xE9 et a respir\xE9 des fum\xE9es ; Ines ne r\xE9pond plus apr\xE8s avoir inhal\xE9 de la fum\xE9e. Prot\xE9gez-vous, faites le bilan, alertez le 198, faites les bons gestes et transmettez \xE0 la Protection civile."
+  briefingEN: The fire brigade has brought two colleagues out to the first-aid point. Mehdi has a burnt forearm and breathed smoke; Ines is unresponsive after inhaling smoke. Protect yourself, examine, alert 198, give the right first aid and hand over to the Protection civile.
+  briefingAR: "\u0623\u062E\u0631\u062C \u0631\u062C\u0627\u0644 \u0627\u0644\u0625\u0637\u0641\u0627\u0621 \u0632\u0645\u064A\u0644\u064A\u0646 \u0625\u0644\u0649 \u0646\u0642\u0637\u0629 \u0627\u0644\u0625\u0633\u0639\u0627\u0641. \u0645\u0647\u062F\u064A \u0645\u0635\u0627\u0628 \u0628\u062D\u0631\u0642 \u0641\u064A \u0633\u0627\u0639\u062F\u0647 \u0648\u0627\u0633\u062A\u0646\u0634\u0642 \u0627\u0644\u062F\u062E\u0627\u0646\u060C \u0648\u0625\u064A\u0646\u0627\u0633 \u0644\u0627 \u062A\u0633\u062A\u062C\u064A\u0628. \u0627\u062D\u0645 \u0646\u0641\u0633\u0643\u060C \u0627\u0641\u062D\u0635\u060C \u0627\u062A\u0635\u0644 \u0628\u0627\u0644\u0631\u0642\u0645 198\u060C \u0642\u062F\u0645 \u0627\u0644\u0625\u0633\u0639\u0627\u0641 \u0627\u0644\u0645\u0646\u0627\u0633\u0628 \u0648\u0633\u0644\u0651\u0645 \u0627\u0644\u062D\u0627\u0644\u0629 \u0644\u0644\u062D\u0645\u0627\u064A\u0629 \u0627\u0644\u0645\u062F\u0646\u064A\u0629."
+  spawnAnchor: Spawn_Outside
+  fires: []
+  blockedExits: []
+  sprinklers: 0
+  detectorDelay: 0
+  steps:
+  - id: FA-1
+    titleFR: "ST1 Se prot\xE9ger : gants"
+    titleEN: 'ST1 Protect yourself: gloves'
+    titleAR: "\u0627\u0631\u062A\u062F \u0627\u0644\u0642\u0641\u0627\u0632\u0627\u062A"
+    instructionFR: "Zone s\xFBre (dehors, sans fum\xE9e). Mettre des gants avant tout contact."
+    instructionEN: Scene safe (outside, no smoke). Put on gloves before touching anyone.
+    instructionAR: "\u0627\u0644\u0645\u0643\u0627\u0646 \u0622\u0645\u0646. \u0627\u0631\u062A\u062F \u0627\u0644\u0642\u0641\u0627\u0632\u0627\u062A \u0642\u0628\u0644 \u0644\u0645\u0633 \u0627\u0644\u0645\u0635\u0627\u0628."
+    condition: 15
+    target: GLOVES_ON
+    intParam: -1
+    floatParam: 0
+    order: 1
+    optional: 0
+    highlight: GlovesBox
+    expectedSeconds: 30
+    points: 5
+  - id: FA-2
+    titleFR: "ST2 V\xE9rifier la conscience d'Ines"
+    titleEN: ST2 Check Ines' response
+    titleAR: "\u062A\u062D\u0642\u0642 \u0645\u0646 \u0648\u0639\u064A \u0625\u064A\u0646\u0627\u0633"
+    instructionFR: "Taper les \xE9paules, demander fort : vous m'entendez ? (touche 1)"
+    instructionEN: 'Tap the shoulders, ask loudly: can you hear me? (key 1)'
+    instructionAR: "\u0627\u0636\u0631\u0628 \u0627\u0644\u0643\u062A\u0641\u064A\u0646 \u0648\u0627\u0633\u0623\u0644 \u0628\u0635\u0648\u062A \u0639\u0627\u0644."
+    condition: 15
+    target: FA_RESPONSE_CHECKED
+    intParam: -1
+    floatParam: 0
+    order: 2
+    optional: 0
+    highlight: NPC_Ines
+    expectedSeconds: 30
+    points: 10
+  - id: FA-3
+    titleFR: "ST2 Lib\xE9rer les voies a\xE9riennes, v\xE9rifier la respiration (10 s)"
+    titleEN: ST2 Open the airway, check breathing (10 s)
+    titleAR: "\u0627\u0641\u062A\u062D \u0645\u062C\u0631\u0649 \u0627\u0644\u0647\u0648\u0627\u0621 \u0648\u062A\u062D\u0642\u0642 \u0645\u0646 \u0627\u0644\u062A\u0646\u0641\u0633"
+    instructionFR: "Bascule de la t\xEAte, menton lev\xE9 ; regarder, \xE9couter, sentir 10 s (touche 2)."
+    instructionEN: Head tilt, chin lift; look, listen, feel for 10 seconds (key 2).
+    instructionAR: "\u0623\u0645\u0644 \u0627\u0644\u0631\u0623\u0633 \u0648\u0627\u0631\u0641\u0639 \u0627\u0644\u0630\u0642\u0646\u060C \u0627\u0646\u0638\u0631 \u0648\u0627\u0633\u062A\u0645\u0639 10 \u062B\u0648\u0627\u0646."
+    condition: 15
+    target: FA_BREATHING_CHECKED
+    intParam: -1
+    floatParam: 0
+    order: 3
+    optional: 0
+    highlight: NPC_Ines
+    expectedSeconds: 30
+    points: 10
+  - id: FA-4
+    titleFR: ST4 Alerter le 198 Protection civile
+    titleEN: ST4 Alert 198 Protection civile
+    titleAR: "\u0627\u062A\u0635\u0644 \u0628\u0627\u0644\u062D\u0645\u0627\u064A\u0629 \u0627\u0644\u0645\u062F\u0646\u064A\u0629 198"
+    instructionFR: "P : composer le 198, donner adresse, ce qui s'est pass\xE9, nombre et \xE9tat des victimes, gestes, num\xE9ro."
+    instructionEN: 'P: dial 198, give address, what happened, number and state of victims, actions, call-back number.'
+    instructionAR: "\u0627\u062A\u0635\u0644 \u0628\u0627\u0644\u0631\u0642\u0645 198 \u0648\u0623\u0639\u0637 \u0627\u0644\u0639\u0646\u0648\u0627\u0646 \u0648\u0639\u062F\u062F \u0627\u0644\u0645\u0635\u0627\u0628\u064A\u0646 \u0648\u062D\u0627\u0644\u062A\u0647\u0645."
+    condition: 15
+    target: FA_CALL_DONE
+    intParam: -1
+    floatParam: 0
+    order: 4
+    optional: 0
+    highlight: 
+    expectedSeconds: 60
+    points: 15
+  - id: FA-5
+    titleFR: 'ST3 Ines respire : PLS'
+    titleEN: 'ST3 Ines breathing: recovery position'
+    titleAR: "\u0648\u0636\u0639\u064A\u0629 \u0627\u0644\u0623\u0645\u0627\u0646 \u0627\u0644\u062C\u0627\u0646\u0628\u064A\u0629"
+    instructionFR: "Inconsciente qui respire : la mettre sur le c\xF4t\xE9, t\xEAte bascul\xE9e, surveiller (touche 4)."
+    instructionEN: 'Unconscious but breathing: roll her on her side, head tilted back, monitor (key 4).'
+    instructionAR: "\u0641\u0627\u0642\u062F\u0629 \u0644\u0644\u0648\u0639\u064A \u0648\u062A\u062A\u0646\u0641\u0633: \u0636\u0639\u0647\u0627 \u0639\u0644\u0649 \u062C\u0627\u0646\u0628\u0647\u0627 \u0648\u0631\u0627\u0642\u0628\u0647\u0627."
+    condition: 15
+    target: FA_RECOVERY_POSITION
+    intParam: -1
+    floatParam: 0
+    order: 5
+    optional: 0
+    highlight: NPC_Ines
+    expectedSeconds: 40
+    points: 15
+  - id: FA-6
+    titleFR: "ST2 \xC9valuer la br\xFBlure de Mehdi"
+    titleEN: ST2 Assess Mehdi's burn
+    titleAR: "\u0642\u064A\u0651\u0645 \u062D\u0631\u0642 \u0645\u0647\u062F\u064A"
+    instructionFR: "Surface avec la paume (= 1 %), profondeur : cloques = 2e degr\xE9 (touche 3)."
+    instructionEN: 'Size with the palm rule (palm = 1 %), depth: blisters = 2nd degree (key 3).'
+    instructionAR: "\u0642\u062F\u0651\u0631 \u0627\u0644\u0645\u0633\u0627\u062D\u0629 \u0628\u0643\u0641 \u0627\u0644\u064A\u062F \u0648\u062F\u0631\u062C\u0629 \u0627\u0644\u062D\u0631\u0642."
+    condition: 15
+    target: FA_BURN_ASSESSED
+    intParam: -1
+    floatParam: 0
+    order: 6
+    optional: 0
+    highlight: NPC_Mehdi
+    expectedSeconds: 30
+    points: 5
+  - id: FA-7
+    titleFR: "ST3 Refroidir la br\xFBlure \xE0 l'eau courante"
+    titleEN: ST3 Cool the burn with running water
+    titleAR: "\u0628\u0631\u0651\u062F \u0627\u0644\u062D\u0631\u0642 \u0628\u0645\u0627\u0621 \u062C\u0627\u0631"
+    instructionFR: "Eau courante temp\xE9r\xE9e (15-25 \xB0C) au point d'eau. Jamais de glace, beurre ou cr\xE8me (touche 5)."
+    instructionEN: "Cool (15-25 \xB0C) running water at the water station. Never ice, butter or creams (key 5)."
+    instructionAR: "\u0645\u0627\u0621 \u062C\u0627\u0631 \u0641\u0627\u062A\u0631. \u0644\u0627 \u062B\u0644\u062C \u0648\u0644\u0627 \u0632\u0628\u062F\u0629."
+    condition: 15
+    target: FA_COOLING_STARTED
+    intParam: -1
+    floatParam: 0
+    order: 7
+    optional: 0
+    highlight: WaterStation
+    expectedSeconds: 40
+    points: 15
+  - id: FA-8
+    titleFR: ST3 Refroidir 20 minutes
+    titleEN: ST3 Keep cooling 20 minutes
+    titleAR: "\u0648\u0627\u0635\u0644 \u0627\u0644\u062A\u0628\u0631\u064A\u062F 20 \u062F\u0642\u064A\u0642\u0629"
+    instructionFR: "Garder sous l'eau 20 minutes (acc\xE9l\xE9r\xE9). Ne pas percer les cloques."
+    instructionEN: Keep the burn under water for 20 minutes (accelerated). Do not pop blisters.
+    instructionAR: "\u0627\u0633\u062A\u0645\u0631 20 \u062F\u0642\u064A\u0642\u0629. \u0644\u0627 \u062A\u0641\u0642\u0623 \u0627\u0644\u0641\u0642\u0627\u0639\u0627\u062A."
+    condition: 15
+    target: FA_COOLING_DONE
+    intParam: -1
+    floatParam: 0
+    order: 8
+    optional: 0
+    highlight: NPC_Mehdi
+    expectedSeconds: 120
+    points: 15
+  - id: FA-9
+    titleFR: ST3 Couvrir d'un pansement propre
+    titleEN: ST3 Cover with a clean dressing
+    titleAR: "\u063A\u0637\u0651 \u0627\u0644\u062D\u0631\u0642 \u0628\u0636\u0645\u0627\u062F\u0629 \u0646\u0638\u064A\u0641\u0629"
+    instructionFR: "Compresse st\xE9rile non adh\xE9rente ou film alimentaire, sans serrer. Ne pas retirer ce qui colle (touche 6)."
+    instructionEN: Sterile non-stick dressing or cling film, loosely. Never remove stuck clothing (key 6).
+    instructionAR: "\u0636\u0645\u0627\u062F\u0629 \u0645\u0639\u0642\u0645\u0629 \u0623\u0648 \u063A\u0634\u0627\u0621 \u0628\u0644\u0627\u0633\u062A\u064A\u0643\u064A \u062F\u0648\u0646 \u0634\u062F."
+    condition: 15
+    target: FA_DRESSING
+    intParam: -1
+    floatParam: 0
+    order: 9
+    optional: 0
+    highlight: FirstAidKit
+    expectedSeconds: 30
+    points: 10
+  - id: FA-10
+    titleFR: ST3 Couvrir (couverture de survie)
+    titleEN: ST3 Keep them warm (foil blanket)
+    titleAR: "\u063A\u0637\u0651\u0647\u0645 \u0628\u0628\u0637\u0627\u0646\u064A\u0629 \u062D\u0631\u0627\u0631\u064A\u0629"
+    instructionFR: "\xC9viter l'hypothermie, surveiller la respiration (touche 7)."
+    instructionEN: Prevent hypothermia, keep monitoring breathing (key 7).
+    instructionAR: "\u062A\u062C\u0646\u0628 \u0627\u0646\u062E\u0641\u0627\u0636 \u0627\u0644\u062D\u0631\u0627\u0631\u0629."
+    condition: 15
+    target: FA_KEEP_WARM
+    intParam: -1
+    floatParam: 0
+    order: 10
+    optional: 1
+    highlight: FirstAidKit
+    expectedSeconds: 30
+    points: 5
+  - id: FA-11
+    titleFR: "Si arr\xEAt respiratoire : RCP"
+    titleEN: 'If breathing stops: CPR'
+    titleAR: "\u0625\u0630\u0627 \u062A\u0648\u0642\u0641 \u0627\u0644\u062A\u0646\u0641\u0633: \u0625\u0646\u0639\u0627\u0634 \u0642\u0644\u0628\u064A"
+    instructionFR: 30 compressions, 5-6 cm, 100-120/min (Espace / pousser) jusqu'au DAE.
+    instructionEN: 30 compressions, 5-6 cm, 100-120/min (Space / push), until the AED is ready.
+    instructionAR: "30 \u0636\u063A\u0637\u0629 \u0628\u0639\u0645\u0642 5-6 \u0633\u0645."
+    condition: 15
+    target: FA_CPR_STARTED
+    intParam: -1
+    floatParam: 0
+    order: 11
+    optional: 1
+    highlight: NPC_Ines
+    expectedSeconds: 60
+    points: 10
+  - id: FA-12
+    titleFR: "Si choc conseill\xE9 : choc DAE"
+    titleEN: 'If shock advised: AED shock'
+    titleAR: "\u0635\u062F\u0645\u0629 \u0628\u062C\u0647\u0627\u0632 \u0625\u0632\u0627\u0644\u0629 \u0627\u0644\u0631\u062C\u0641\u0627\u0646"
+    instructionFR: "\xC9lectrodes sur thorax nu, personne ne touche pendant l'analyse, appuyer sur le bouton clignotant."
+    instructionEN: Pads on bare chest, nobody touches during analysis, press the flashing button.
+    instructionAR: "\u0644\u0627 \u0623\u062D\u062F \u064A\u0644\u0645\u0633 \u0627\u0644\u0645\u0635\u0627\u0628 \u0623\u062B\u0646\u0627\u0621 \u0627\u0644\u062A\u062D\u0644\u064A\u0644."
+    condition: 15
+    target: FA_AED_SHOCK
+    intParam: -1
+    floatParam: 0
+    order: 12
+    optional: 1
+    highlight: AED
+    expectedSeconds: 60
+    points: 10
+  - id: FA-13
+    titleFR: "ST4 Transmettre \xE0 la Protection civile (MIST)"
+    titleEN: ST4 Hand over to the Protection civile (MIST)
+    titleAR: "\u0633\u0644\u0651\u0645 \u0627\u0644\u062D\u0627\u0644\u0629 \u0644\u0644\u062D\u0645\u0627\u064A\u0629 \u0627\u0644\u0645\u062F\u0646\u064A\u0629"
+    instructionFR: "H pr\xE8s de l'ambulance : M\xE9canisme, L\xE9sions, Signes, Traitement."
+    instructionEN: 'H near the ambulance: Mechanism, Injuries, Signs, Treatment given.'
+    instructionAR: "\u0627\u0644\u0622\u0644\u064A\u0629\u060C \u0627\u0644\u0625\u0635\u0627\u0628\u0627\u062A\u060C \u0627\u0644\u0639\u0644\u0627\u0645\u0627\u062A\u060C \u0627\u0644\u0639\u0644\u0627\u062C."
+    condition: 15
+    target: FA_HANDOVER
+    intParam: -1
+    floatParam: 0
+    order: 13
+    optional: 0
+    highlight: Ambulance
+    expectedSeconds: 60
+    points: 15
+  requireEvacuation: 0
+  requireHeadcount: 0
+  timeLimit: 600
+  criticalClasses: 

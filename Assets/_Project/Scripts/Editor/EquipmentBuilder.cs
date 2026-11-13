@@ -43,6 +43,7 @@ namespace Project.EditorTools
             BuildBlanketStation(defs["blanket"]);
             BuildFirstAidKit(defs["kit"]);
             BuildGloves(defs["gloves"]);
+            BuildAed(defs["aed"]);
             FacilityKit.BuildPrefabs(defs);
             AssetDatabase.SaveAssets();
             Debug.Log("[Equipment] Definitions + prefabs built in " + PrefabDir);
@@ -907,6 +908,63 @@ namespace Project.EditorTools
                 var xr = root.AddComponent<XRGrabInteractable>(); xr.attachTransform = grip;
                 root.AddComponent<XRInteractableBridge>();
                 PrefabUtility.SaveAsPrefabAsset(root, PrefabDir + "/GlovesBox.prefab");
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+
+        // ------------------------------------------------------------------ AED (detailed multi-part build)
+
+        static void BuildAed(EquipmentDefinition def)
+        {
+            var root = new GameObject("AED");
+            try
+            {
+                var green = EditorKit.Mat("AED_ShellGreen", new Color(0.05f, 0.55f, 0.32f), 0.55f);
+                var yellow = EditorKit.Mat("AED_FaceYellow", new Color(0.97f, 0.82f, 0.1f), 0.45f);
+                var dark = EditorKit.Mat("AED_Dark", new Color(0.08f, 0.08f, 0.09f), 0.5f);
+                var white = EditorKit.Mat("AED_PadWhite", new Color(0.95f, 0.95f, 0.95f), 0.3f);
+                var shell = new GameObject("Shell");
+                shell.transform.SetParent(root.transform, false);
+                shell.transform.localPosition = new Vector3(0f, 0.06f, 0f);
+                shell.AddComponent<MeshFilter>().sharedMesh = ProcMesh.Save(ProcMesh.RoundedBox(new Vector3(0.3f, 0.12f, 0.26f), 0.035f), "M_AedShell");
+                shell.AddComponent<MeshRenderer>().sharedMaterial = green;
+                var lid = EditorKit.Pivot("LidHinge", root.transform, new Vector3(0f, 0.12f, -0.13f));
+                var lidPanel = new GameObject("Lid");
+                lidPanel.transform.SetParent(lid, false);
+                lidPanel.transform.localPosition = new Vector3(0f, 0.012f, 0.13f);
+                lidPanel.AddComponent<MeshFilter>().sharedMesh = ProcMesh.Save(ProcMesh.RoundedBox(new Vector3(0.29f, 0.025f, 0.25f), 0.03f), "M_AedLid");
+                lidPanel.AddComponent<MeshRenderer>().sharedMaterial = green;
+                EditorKit.Part("LidSign", PrimitiveType.Quad, lidPanel.transform, new Vector3(0f, 0.0135f, 0f), new Vector3(0.12f, 0.12f, 1f),
+                    TexMat("AED_SignTex", SignArt.AedSign(), 0.4f), new Vector3(90f, 0f, 0f), false, false);
+                EditorKit.Part("Face", PrimitiveType.Cube, root.transform, new Vector3(0f, 0.121f, 0f), new Vector3(0.24f, 0.004f, 0.2f), yellow, null, false, false);
+                EditorKit.Part("Screen", PrimitiveType.Cube, root.transform, new Vector3(-0.05f, 0.124f, -0.04f), new Vector3(0.09f, 0.003f, 0.06f),
+                    EditorKit.Mat("AED_Screen", new Color(0.05f, 0.1f, 0.12f), 0.9f, 0f, new Color(0.2f, 0.6f, 0.5f)), null, false, false);
+                var shock = EditorKit.Part("ShockButton", PrimitiveType.Cylinder, root.transform, new Vector3(0.07f, 0.125f, 0.02f), new Vector3(0.05f, 0.006f, 0.05f),
+                    EditorKit.Mat("AED_ShockOrange", new Color(0.95f, 0.45f, 0.05f), 0.6f, 0f, Color.black), null, false, false);
+                EditorKit.Part("OnButton", PrimitiveType.Cylinder, root.transform, new Vector3(-0.08f, 0.125f, 0.06f), new Vector3(0.03f, 0.005f, 0.03f),
+                    EditorKit.Mat("AED_OnGreen", new Color(0.1f, 0.7f, 0.3f), 0.6f, 0f, new Color(0.1f, 0.8f, 0.3f)), null, false, false);
+                EditorKit.Part("PadA", PrimitiveType.Cube, root.transform, new Vector3(-0.06f, 0.126f, 0.075f), new Vector3(0.08f, 0.004f, 0.05f), white, new Vector3(0f, 10f, 0f), false, false);
+                EditorKit.Part("PadB", PrimitiveType.Cube, root.transform, new Vector3(0.01f, 0.126f, 0.08f), new Vector3(0.08f, 0.004f, 0.05f), white, new Vector3(0f, -8f, 0f), false, false);
+                var handle = ProcMesh.Save(ProcMesh.Tube(new[] { new Vector3(-0.07f, 0.12f, -0.1f), new Vector3(-0.06f, 0.17f, -0.1f), new Vector3(0.06f, 0.17f, -0.1f), new Vector3(0.07f, 0.12f, -0.1f) }, 0.012f, 8, 4), "M_AedHandle");
+                var hg = new GameObject("Handle"); hg.transform.SetParent(root.transform, false);
+                hg.AddComponent<MeshFilter>().sharedMesh = handle; hg.AddComponent<MeshRenderer>().sharedMaterial = dark;
+                TextKit.Label(root.transform, "Brand", "DAE • AED • " + ArabicShaper.Shape("مزيل الرجفان"), new Vector3(0f, 0.06f, 0.131f), new Vector3(0f, 180f, 0f), 0.016f, Color.white, 0.28f, 0.03f);
+                var col = root.AddComponent<BoxCollider>(); col.center = new Vector3(0f, 0.07f, 0f); col.size = new Vector3(0.3f, 0.15f, 0.26f);
+                var rb = root.AddComponent<Rigidbody>(); rb.mass = 2.2f; rb.interpolation = RigidbodyInterpolation.Interpolate;
+                var grip = EditorKit.Pivot("GripPoint", root.transform, new Vector3(0f, 0.17f, -0.1f));
+                var src = root.AddComponent<AudioSource>(); src.playOnAwake = false; src.spatialBlend = 1f;
+                var aed = root.AddComponent<Project.FirstAid.AedUnit>();
+                EditorKit.Wire(aed, "definition", def);
+                EditorKit.Wire(aed, "gripPoint", grip);
+                EditorKit.Wire(aed, "lid", lid);
+                EditorKit.Wire(aed, "shockButton", shock.GetComponent<Renderer>());
+                EditorKit.Wire(aed, "voice", src);
+                EditorKit.Wire(aed, "beep", AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/Imported/Kenney/InterfaceSounds/Audio/bong_001.ogg"));
+                var shockMat = shock.GetComponent<Renderer>().sharedMaterial; shockMat.EnableKeyword("_EMISSION");
+                var xr = root.AddComponent<XRGrabInteractable>(); xr.attachTransform = grip;
+                root.AddComponent<XRInteractableBridge>();
+                FacilityKit.SetLayer(root, "Interactable");
+                PrefabUtility.SaveAsPrefabAsset(root, PrefabDir + "/AED.prefab");
             }
             finally { Object.DestroyImmediate(root); }
         }

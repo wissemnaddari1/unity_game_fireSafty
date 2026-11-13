@@ -1,0 +1,26 @@
+{
+    "name": "Project.Campaign",
+    "rootNamespace": "Project.Campaign",
+    "references": [
+        "Project.Core",
+        "Project.Fire",
+        "Project.FS.XR",
+        "Project.FS.Environment",
+        "Project.FS.Scenario",
+        "Project.FS.Evaluation",
+        "Project.AI",
+        "Project.FirstAid",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -95,7 +95,9 @@ namespace Project.EditorTools
         static AnimationClip Clip(Dictionary<string, AnimationClip> d, params string[] names)
         {
             foreach (var n in names) if (d.TryGetValue(n, out var c)) return c;
-            return d.Values.FirstOrDefault();
+            // A wrong clip on a state is worse than an obvious one: say so (B8: "Death" vs "Death01" made victims lunge).
+            if (d.Count > 0) Debug.LogWarning("[Characters] no clip named " + string.Join(" / ", names) + ", using Idle_Loop");
+            return d.TryGetValue("Idle_Loop", out var idle) ? idle : d.Values.FirstOrDefault();
         }
 
         public static AnimatorController BuildController()
@@ -141,7 +143,7 @@ namespace Project.EditorTools
             }
             Action(CharAction.Sit, "Sitting_Idle_Loop", "Sitting_Talking_Loop");
             Action(CharAction.Kneel, "Fixing_Kneeling");
-            Action(CharAction.LieDown, "Death");
+            Action(CharAction.LieDown, "Death01", "Death");
             Action(CharAction.Frozen, "Idle_No_Loop", "Crouch_Idle_Loop");
             Action(CharAction.Talk, "Idle_Talking_Loop");
             Action(CharAction.Phone, "Idle_TalkingPhone_Loop");
