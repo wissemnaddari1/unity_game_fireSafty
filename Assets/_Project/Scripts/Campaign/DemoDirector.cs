@@ -35,7 +35,7 @@ namespace Project.Campaign
             if (task == "FS-T3") GameSession.Mode = TrainingMode.Evaluation;
             var canvas = UiKit.Canvas("DemoOverlay", false, 40);
             canvas.transform.SetParent(transform, false);
-            var box = UiKit.Box(canvas.transform, "Beat", new Vector2(0.25f, 1f), new Vector2(0.75f, 1f), new Vector2(0f, -230f), new Vector2(0f, -140f), new Color(0.35f, 0.2f, 0.02f, 0.85f));
+            var box = UiKit.Box(UiKit.SafeRoot(canvas), "Beat", new Vector2(0.25f, 1f), new Vector2(0.75f, 1f), new Vector2(0f, -230f), new Vector2(0f, -140f), new Color(0.35f, 0.2f, 0.02f, 0.85f));
             _text = UiKit.Text(box.transform, "T", 24f, TextAlignmentOptions.Center, Color.white, true);
             foreach (var p in DebugPanel.All) p.Visible = p.TaskCode == task;
             DecisionLog.Shared.Add("DEMO_START", task + " " + _seg.title, DecisionSeverity.Info, "Demo");

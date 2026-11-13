@@ -20,7 +20,7 @@ namespace Project.EditorTools
             " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~" +
             "ÀÂÄÇÉÈÊËÎÏÔÖÙÛÜŸàâäçéèêëîïôöùûüÿœŒ«»°±²³µ€£•…–—‘’“”·×→←↑↓✓✗▲▼■□●○";
 
-        static TMP_FontAsset s_Latin, s_LatinBold, s_Arabic;
+        static TMP_FontAsset s_Latin, s_LatinBold, s_Arabic, s_Noto;
 
         public static TMP_FontAsset Latin { get { Ensure(); return s_Latin; } }
         public static TMP_FontAsset LatinBold { get { Ensure(); return s_LatinBold; } }
@@ -35,7 +35,7 @@ namespace Project.EditorTools
 
         static void Ensure(bool rebuild = false)
         {
-            if (!rebuild && s_Latin != null && s_LatinBold != null) return;
+            if (!rebuild && s_Latin != null && s_LatinBold != null && s_Noto != null) return;
             var ar = new System.Text.StringBuilder();
             for (char c = 'ﹰ'; c <= 'ﻼ'; c++) ar.Append(c);
             for (char c = 'ء'; c <= 'ي'; c++) ar.Append(c);
@@ -43,10 +43,14 @@ namespace Project.EditorTools
             s_Arabic = Make("Assets/_Project/Art/Fonts/Noto/NotoSansArabic-Bold.ttf", "TMP_NotoArabic_Bold", ar.ToString(), rebuild);
             s_Latin = Make("Assets/_Project/Art/Fonts/Inter/Inter-Medium.ttf", "TMP_Inter_Medium", LatinChars, rebuild);
             s_LatinBold = Make("Assets/_Project/Art/Fonts/Inter/Inter-Bold.ttf", "TMP_Inter_Bold", LatinChars, rebuild);
-            foreach (var fa in new[] { s_Latin, s_LatinBold })
+            // Fallback chain on every font asset: Noto Sans (wide Latin / symbols coverage), then Noto Sans Arabic.
+            s_Noto = Make("Assets/_Project/Art/Fonts/Noto/NotoSans-Bold.ttf", "TMP_NotoSans_Bold", LatinChars, rebuild);
+            foreach (var fa in new[] { s_Latin, s_LatinBold, s_Noto, s_Arabic })
             {
-                if (fa == null || s_Arabic == null) continue;
-                fa.fallbackFontAssetTable = new List<TMP_FontAsset> { s_Arabic };
+                if (fa == null) continue;
+                var chain = new List<TMP_FontAsset>();
+                foreach (var fb in new[] { s_Noto, s_Arabic }) if (fb != null && fb != fa) chain.Add(fb);
+                fa.fallbackFontAssetTable = chain;
                 EditorUtility.SetDirty(fa);
             }
             ConfigureTmpSettings();

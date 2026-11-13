@@ -36,10 +36,10 @@ namespace Project.FirstAid
         {
             _canvas = UiKit.Canvas("HUD_FirstAid", false, 25);
             _canvas.transform.SetParent(transform, false);
-            var root = _canvas.transform;
-            _cardBox = UiKit.Box(root, "Card", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-470f, -330f), new Vector2(-24f, 230f), UiKit.Panel).rectTransform;
+            Transform root = UiKit.SafeRoot(_canvas);
+            _cardBox = UiKit.Box(root, "Card", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-446f, -300f), new Vector2(0f, 230f), UiKit.Panel).rectTransform;
             _card = UiKit.Text(_cardBox, "Text", 21f, TextAlignmentOptions.TopLeft, Color.white);
-            var pr = UiKit.Box(root, "Prompt", new Vector2(0.2f, 0f), new Vector2(0.8f, 0f), new Vector2(0f, 160f), new Vector2(0f, 230f), new Color(0.1f, 0.25f, 0.4f, 0.85f));
+            var pr = UiKit.Box(root, "Prompt", new Vector2(0.2f, 0f), new Vector2(0.8f, 0f), new Vector2(0f, 118f), new Vector2(0f, 184f), new Color(0.1f, 0.25f, 0.4f, 0.85f));
             _prompt = UiKit.Text(pr.transform, "Text", 24f, TextAlignmentOptions.Center, Color.white, true);
             pr.gameObject.SetActive(false);
             _dialogBox = UiKit.Box(root, "Dialog", new Vector2(0.3f, 0.3f), new Vector2(0.7f, 0.75f), Vector2.zero, Vector2.zero, new Color(0.02f, 0.04f, 0.07f, 0.95f)).rectTransform;

@@ -43,6 +43,13 @@ namespace Project.FS.Evaluation
             return c;
         }
 
+        /// <summary>5 % safe-area margin: every screen HUD element is parented under this (never clipped by the
+        /// window edge, a TV overscan or a notch).</summary>
+        public const float SafeMargin = 0.05f;
+
+        public static RectTransform SafeRoot(Canvas canvas) =>
+            Rect(canvas.transform, "SafeArea", new Vector2(SafeMargin, SafeMargin), new Vector2(1f - SafeMargin, 1f - SafeMargin), Vector2.zero, Vector2.zero);
+
         /// <summary>uGUI buttons need an EventSystem; game scenes are built without one.</summary>
         public static void EnsureEventSystem()
         {

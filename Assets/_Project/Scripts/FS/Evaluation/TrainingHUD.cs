@@ -31,7 +31,7 @@ namespace Project.FS.Evaluation
         Canvas _screen, _wrist;
         TextMeshProUGUI _objTitle, _objText, _timer, _subtitle, _tooltip, _toast, _wristText, _brief, _health;
         Image _healthFill, _toastBg;
-        RectTransform _briefPanel, _reportPanel, _mapRoot, _playerDot;
+        RectTransform _briefPanel, _reportPanel, _mapRoot, _playerDot, _tooltipPanel;
         AudioSource _audio;
         GuideMarker _marker;
         float _toastUntil;
@@ -108,9 +108,9 @@ namespace Project.FS.Evaluation
         {
             _screen = UiKit.Canvas("HUD_Screen", false, 20);
             _screen.transform.SetParent(transform, false);
-            var root = _screen.transform;
+            Transform root = UiKit.SafeRoot(_screen);
             // Objective panel (top-left).
-            var obj = UiKit.Box(root, "Objective", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -250f), new Vector2(640f, -24f), UiKit.Panel).rectTransform;
+            var obj = UiKit.Box(root, "Objective", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -226f), new Vector2(600f, 0f), UiKit.Panel).rectTransform;
             UiKit.Box(obj, "Accent", new Vector2(0f, 0f), new Vector2(0f, 1f), Vector2.zero, new Vector2(6f, 0f), UiKit.Accent);
             _objTitle = UiKit.Text(obj, "Title", 30f, TextAlignmentOptions.TopLeft, Color.white, true);
             _objTitle.rectTransform.offsetMin = new Vector2(22f, 0f);
@@ -118,25 +118,36 @@ namespace Project.FS.Evaluation
             _objText = UiKit.Text(obj, "Text", 22f, TextAlignmentOptions.BottomLeft, new Color(0.85f, 0.9f, 0.95f));
             _objText.rectTransform.offsetMin = new Vector2(22f, 14f);
             _objText.rectTransform.offsetMax = new Vector2(-14f, -96f);
+            // Long titles / instructions wrap and shrink instead of being cut.
+            _objTitle.rectTransform.offsetMin = new Vector2(22f, 134f);
+            _objTitle.enableAutoSizing = true; _objTitle.fontSizeMin = 18f; _objTitle.fontSizeMax = 30f;
+            _objText.enableAutoSizing = true; _objText.fontSizeMin = 15f; _objText.fontSizeMax = 22f;
             // Timer (top-right).
-            var tim = UiKit.Box(root, "Timer", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-360f, -110f), new Vector2(-24f, -24f), UiKit.Panel).rectTransform;
+            var tim = UiKit.Box(root, "Timer", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-336f, -86f), new Vector2(0f, 0f), UiKit.Panel).rectTransform;
             _timer = UiKit.Text(tim, "Text", 26f, TextAlignmentOptions.Right, Color.white, true);
             // Health / air bar under the timer.
-            var hb = UiKit.Box(root, "Health", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-360f, -150f), new Vector2(-24f, -122f), UiKit.Panel).rectTransform;
+            var hb = UiKit.Box(root, "Health", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-336f, -126f), new Vector2(0f, -98f), UiKit.Panel).rectTransform;
             _healthFill = UiKit.Box(hb, "Fill", Vector2.zero, Vector2.one, new Vector2(4f, 4f), new Vector2(-4f, -4f), UiKit.Good);
             _healthFill.type = Image.Type.Filled; _healthFill.fillMethod = Image.FillMethod.Horizontal;
             _healthFill.sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), Vector2.zero);
             _health = UiKit.Text(hb, "Label", 18f, TextAlignmentOptions.Center, Color.white, true);
             // Subtitles (bottom centre).
-            var sub = UiKit.Box(root, "Subtitles", new Vector2(0.18f, 0f), new Vector2(0.82f, 0f), new Vector2(0f, 40f), new Vector2(0f, 150f), new Color(0f, 0f, 0f, 0.55f)).rectTransform;
+            var sub = UiKit.Box(root, "Subtitles", new Vector2(0.18f, 0f), new Vector2(0.82f, 0f), new Vector2(0f, 0f), new Vector2(0f, 110f), new Color(0f, 0f, 0f, 0.55f)).rectTransform;
             _subtitle = UiKit.Text(sub, "Text", 26f, TextAlignmentOptions.Center, Color.white);
+            _subtitle.enableAutoSizing = true; _subtitle.fontSizeMin = 16f; _subtitle.fontSizeMax = 26f;
             // Tooltip near crosshair + crosshair.
             UiKit.Box(root, "Crosshair", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-3f, -3f), new Vector2(3f, 3f), new Color(1f, 1f, 1f, 0.8f));
-            var tip = UiKit.Rect(root, "Tooltip", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(30f, -150f), new Vector2(560f, -20f));
-            _tooltip = UiKit.Text(tip, "Text", 22f, TextAlignmentOptions.TopLeft, Color.white);
+            // Interaction prompt: charcoal panel below-right of the crosshair (never over it), left-aligned,
+            // at most 3 lines, text shrinks to fit; hidden unless something is in range and looked at.
+            _tooltipPanel = UiKit.Box(root, "Tooltip", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(36f, -148f), new Vector2(556f, -28f), new Color(0.11f, 0.12f, 0.14f, 0.75f)).rectTransform;
+            _tooltip = UiKit.Text(_tooltipPanel, "Text", 22f, TextAlignmentOptions.TopLeft, Color.white);
+            _tooltip.enableAutoSizing = true; _tooltip.fontSizeMin = 14f; _tooltip.fontSizeMax = 22f;
+            _tooltip.maxVisibleLines = 3; _tooltip.overflowMode = TextOverflowModes.Ellipsis; _tooltip.lineSpacing = -8f;
+            _tooltipPanel.gameObject.SetActive(false);
             // Toast (top centre) for cues / warnings.
-            _toastBg = UiKit.Box(root, "Toast", new Vector2(0.36f, 1f), new Vector2(0.79f, 1f), new Vector2(0f, -120f), new Vector2(0f, -40f), UiKit.Bad);
+            _toastBg = UiKit.Box(root, "Toast", new Vector2(0.37f, 1f), new Vector2(0.79f, 1f), new Vector2(0f, -86f), new Vector2(0f, 0f), UiKit.Bad);
             _toast = UiKit.Text(_toastBg.transform, "Text", 26f, TextAlignmentOptions.Center, Color.white, true);
+            _toast.enableAutoSizing = true; _toast.fontSizeMin = 15f; _toast.fontSizeMax = 26f; // wraps, never cut
             _toastBg.gameObject.SetActive(false);
             // Key hints (bottom-left).
             var keys = UiKit.Rect(root, "Keys", new Vector2(0f, 0f), new Vector2(0.5f, 0f), new Vector2(24f, 8f), new Vector2(0f, 40f));
@@ -150,7 +161,7 @@ namespace Project.FS.Evaluation
             _reportPanel = UiKit.Box(root, "Report", new Vector2(0.12f, 0.08f), new Vector2(0.88f, 0.92f), Vector2.zero, Vector2.zero, new Color(0.03f, 0.05f, 0.08f, 0.94f)).rectTransform;
             _reportPanel.gameObject.SetActive(false);
             // Mini evacuation map (bottom-right, desktop) — same widget as on the wrist.
-            _mapRoot = UiKit.Box(root, "Map", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-344f, 170f), new Vector2(-24f, 350f), UiKit.Panel).rectTransform;
+            _mapRoot = UiKit.Box(root, "Map", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-320f, 130f), new Vector2(0f, 310f), UiKit.Panel).rectTransform;
             BuildMap(_mapRoot, 320f, 180f);
         }
 
@@ -247,7 +258,9 @@ namespace Project.FS.Evaluation
         {
             var f = InteractableBehaviour.Focused;
             if (_tooltip == null) return;
-            if (f == null) { _tooltip.text = ""; return; }
+            bool show = f != null && !(_reportPanel != null && _reportPanel.gameObject.activeSelf);
+            if (_tooltipPanel.gameObject.activeSelf != show) _tooltipPanel.gameObject.SetActive(show);
+            if (!show) { _tooltip.text = ""; return; }
             _sb.Clear();
             _sb.Append("<b>").Append(LocalName(f)).Append("</b>");
             if (GameSession.Mode == TrainingMode.Guided)

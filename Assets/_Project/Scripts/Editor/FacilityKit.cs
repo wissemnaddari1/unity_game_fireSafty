@@ -87,6 +87,16 @@ namespace Project.EditorTools
         }
 
         /// <summary>Wall-mounted sign panel facing +Z of 'rotation' (out of the wall), with FR/EN/AR caption.</summary>
+        /// <summary>Lightning-bolt icon (three black strokes) for the electrical warning plate.</summary>
+        static void BoltIcon(Transform parent, Vector3 pos)
+        {
+            var ink = EditorKit.Mat("Fac_LabelInk", new Color(0.08f, 0.08f, 0.08f), 0.4f);
+            var bolt = EditorKit.Pivot("BoltIcon", parent, pos);
+            EditorKit.Part("A", PrimitiveType.Cube, bolt, new Vector3(0.003f, 0.008f, 0f), new Vector3(0.005f, 0.02f, 0.001f), ink, new Vector3(0f, 0f, 28f));
+            EditorKit.Part("B", PrimitiveType.Cube, bolt, new Vector3(0f, 0f, 0f), new Vector3(0.016f, 0.005f, 0.001f), ink, new Vector3(0f, 0f, 12f));
+            EditorKit.Part("C", PrimitiveType.Cube, bolt, new Vector3(-0.003f, -0.008f, 0f), new Vector3(0.005f, 0.02f, 0.001f), ink, new Vector3(0f, 0f, 28f));
+        }
+
         public static GameObject WallSign(Transform parent, string name, SignKind kind, Vector3 localPos, Quaternion localRot, float height, bool caption = true)
         {
             bool wide = kind == SignKind.ExitLeft || kind == SignKind.ExitRight || kind == SignKind.ExitDown;
@@ -238,7 +248,8 @@ namespace Project.EditorTools
                     EditorKit.Mat("Fac_LedGreen", new Color(0.1f, 0.6f, 0.2f), 0.8f, 0f, new Color(0.2f, 2f, 0.4f)));
                 TextKit.Label(isolator.transform, "Lbl", "0      I\nCOUPURE GÉNÉRALE\nMAIN SWITCH\n" + ArabicShaper.Shape("القاطع الرئيسي"), new Vector3(0f, -0.075f, 0.106f), new Vector3(0f, 180f, 0f), 0.0085f, new Color(0.1f, 0.1f, 0.1f), 0.17f, 0.07f);
                 var warn = EditorKit.Part("Warning", PrimitiveType.Quad, root.transform, new Vector3(0f, 1.95f, 0.11f), new Vector3(0.18f, 0.16f, 1f), EditorKit.Mat("Fac_WarnYellow", new Color(0.98f, 0.8f, 0.05f), 0.3f), new Vector3(0f, 180f, 0f), false, false);
-                TextKit.Label(root.transform, "WarnText", "⚡ DANGER ÉLECTRIQUE\nTGBT", new Vector3(0f, 1.95f, 0.113f), new Vector3(0f, 180f, 0f), 0.013f, Color.black, 0.17f, 0.05f);
+                BoltIcon(root.transform, new Vector3(0.066f, 1.975f, 0.1135f));
+                TextKit.Label(root.transform, "WarnText", "DANGER ÉLECTRIQUE\nTGBT", new Vector3(0f, 1.95f, 0.113f), new Vector3(0f, 180f, 0f), 0.013f, Color.black, 0.17f, 0.05f);
                 var col = isolator.AddComponent<BoxCollider>();
                 col.center = new Vector3(0f, 0f, 0.08f); col.size = new Vector3(0.2f, 0.24f, 0.16f);
                 var src = isolator.AddComponent<AudioSource>(); src.playOnAwake = false; src.spatialBlend = 1f;
@@ -289,8 +300,12 @@ namespace Project.EditorTools
                 EditorKit.Part("ValveBody", PrimitiveType.Cylinder, root.transform, new Vector3(0f, 1.0f, 0.04f), new Vector3(0.04f, 0.035f, 0.04f), brass);
                 var handle = EditorKit.Pivot("Handle", root.transform, new Vector3(0f, 1.0f, 0.065f));
                 EditorKit.Part("Lever", PrimitiveType.Cube, handle, new Vector3(0f, 0.05f, 0f), new Vector3(0.022f, 0.12f, 0.012f), Red);
-                TextKit.Label(root.transform, "Lbl", "GAZ • GAS • " + ArabicShaper.Shape("غاز") + "\nFERMÉ = ⟂", new Vector3(0f, 0.88f, 0.06f), new Vector3(0f, 180f, 0f), 0.012f, new Color(0.1f, 0.1f, 0.1f), 0.15f, 0.04f);
+                TextKit.Label(root.transform, "Lbl", "GAZ • GAS • " + ArabicShaper.Shape("غاز") + "\nFERMÉ / CLOSED :   ", new Vector3(0f, 0.88f, 0.06f), new Vector3(0f, 180f, 0f), 0.012f, new Color(0.1f, 0.1f, 0.1f), 0.15f, 0.04f);
                 EditorKit.Part("LblPlate", PrimitiveType.Cube, root.transform, new Vector3(0f, 0.88f, 0.058f), new Vector3(0.16f, 0.05f, 0.003f), gasYellow);
+                // "Closed = lever across the pipe" drawn as an icon (pipe bar + lever bar at right angles).
+                var ink = EditorKit.Mat("Fac_LabelInk", new Color(0.08f, 0.08f, 0.08f), 0.4f);
+                EditorKit.Part("IconPipe", PrimitiveType.Cube, root.transform, new Vector3(-0.058f, 0.872f, 0.0605f), new Vector3(0.022f, 0.004f, 0.001f), ink);
+                EditorKit.Part("IconLever", PrimitiveType.Cube, root.transform, new Vector3(-0.058f, 0.872f, 0.0607f), new Vector3(0.004f, 0.014f, 0.001f), Red);
                 var col = root.AddComponent<BoxCollider>();
                 col.center = new Vector3(0f, 1.03f, 0.07f); col.size = new Vector3(0.12f, 0.16f, 0.08f);
                 var src = root.AddComponent<AudioSource>(); src.playOnAwake = false; src.spatialBlend = 1f;
