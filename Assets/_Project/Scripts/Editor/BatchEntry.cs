@@ -29,13 +29,32 @@ namespace Project.EditorTools
         [MenuItem("Tools/Build Everything (after Setup 1+2)", priority = 0)]
         public static void BuildEverything()
         {
+            BuildAssetsPipeline();
             PlayerRigBuilder.Build();
             SandboxSceneBuilder.Build();
             FireAssetsBuilder.BuildAll();
             FireLabSceneBuilder.Build();
+            EquipmentBuilder.BuildAll();
+            EquipmentGallery.Build();
             AssetDatabase.SaveAssets();
             Debug.Log("[Build] All phase builders finished.");
         }
+
+        /// <summary>Imported asset materials (Poly Haven / Quaternius PBR remaps) and TMP fonts.</summary>
+        public static void BuildAssetsPipeline()
+        {
+            MaterialLibraryBuilder.Build();
+            TextKit.BuildFonts();
+        }
+
+        /// <summary>Fast iteration: only the B3 equipment + gallery (assets pipeline must have run once).</summary>
+        public static void BuildB3() => Run(() =>
+        {
+            BuildAssetsPipeline();
+            FireAssetsBuilder.BuildAll();
+            EquipmentBuilder.BuildAll();
+            EquipmentGallery.Build();
+        });
 
         public static void CaptureScreensBatch() => Run(CaptureScreens.CaptureAll);
 

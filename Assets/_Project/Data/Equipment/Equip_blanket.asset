@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b2f49ef0b3104e24997ef50e909ea1d1, type: 3}
+  m_Name: Equip_blanket
+  m_EditorClassIdentifier: Project.FS.XR::Project.FS.XR.EquipmentDefinition
+  id: blanket
+  kind: 1
+  displayName: Fire blanket
+  displayNameFR: Couverture anti-feu
+  displayNameAR: "\u0628\u0637\u0627\u0646\u064A\u0629 \u0627\u0644\u062D\u0631\u064A\u0642"
+  tooltip: Pull both tabs down. Hold it up to protect your hands, lay it over the pan / person, turn off the heat, leave it 30 min.
+  tooltipFR: "Tirer les deux languettes. Se prot\xE9ger les mains, poser sur la po\xEAle / la personne, couper le feu, laisser 30 min."
+  tooltipAR: "\u0627\u0633\u062D\u0628 \u0627\u0644\u0634\u0631\u064A\u0637\u064A\u0646. \u0627\u062D\u0645 \u064A\u062F\u064A\u0643\u060C \u0636\u0639\u0647\u0627 \u0641\u0648\u0642 \u0627\u0644\u0645\u0642\u0644\u0627\u0629 \u0623\u0648 \u0627\u0644\u0634\u062E\u0635\u060C \u0623\u0637\u0641\u0626 \u0645\u0635\u062F\u0631 \u0627\u0644\u062D\u0631\u0627\u0631\u0629\u060C \u0627\u062A\u0631\u0643\u0647\u0627 30 \u062F\u0642\u064A\u0642\u0629."
+  logCode: EQUIP_BLANKET
+  agent: 0
+  charge: 6
+  dischargeSeconds: 30
+  range: 4
+  coneHalfAngle: 9
+  minSafeDistance: 1.2
+  pressureBar: 15
+  unlimited: 0
+  classesLabel: A
+  bandColor: {r: 0.95, g: 0.95, b: 0.95, a: 1}

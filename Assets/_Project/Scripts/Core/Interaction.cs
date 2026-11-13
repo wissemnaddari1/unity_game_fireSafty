@@ -32,7 +32,15 @@ namespace Project.Core
         void GrabEnded(IInteractor interactor);
         void UseStarted(IInteractor interactor);
         void UseEnded(IInteractor interactor);
-        void SetHighlighted(bool highlighted);
+        /// <summary>Hand/ray hovering the object (highlight, tooltip, "feel the door").</summary>
+        void SetHovered(IInteractor interactor, bool hovered);
+    }
+
+    /// <summary>Optional second action while holding (desktop Q / gamepad X): pull the pin, open a case...</summary>
+    public interface ISecondaryAction
+    {
+        string SecondaryLabel { get; }
+        void Secondary(IInteractor interactor);
     }
 
     public static class InteractionNames

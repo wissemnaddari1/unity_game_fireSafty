@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dd90d57979dfaab438d169595ce6a133, type: 3}
+  m_Name: Fuel_Paper
+  m_EditorClassIdentifier: Project.Fire::Project.Fire.FuelType
+  displayName: Paper / cardboard
+  displayNameFR: Papier / carton
+  displayNameAR: "\u0648\u0631\u0642 / \u0643\u0631\u062A\u0648\u0646"
+  parameters:
+    fireClass: 0
+    ignitionTemp: 230
+    growthRate: 0.25
+    burnRate: 0.03
+    heatOutput: 0.7
+    smokeYield: 0.4
+    sootYield: 0.25
+    spreadRadius: 1.2
+    smotherable: 1
+  smokeColor: {r: 0.33, g: 0.32, b: 0.3, a: 1}
+  flameTint: {r: 1, g: 1, b: 1, a: 1}
+  flameHeight: 0.8
+  flameRadius: 0.22

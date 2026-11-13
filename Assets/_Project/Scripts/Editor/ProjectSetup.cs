@@ -54,8 +54,76 @@ namespace Project.EditorTools
                 if (sample.Import(Sample.ImportOptions.OverridePreviousImports)) imported++;
                 else Debug.LogWarning("[Setup] Could not import XRI sample " + sample.displayName);
             }
+            ImportTmpEssentials();
             AssetDatabase.Refresh();
             Debug.Log($"[Setup] XRI samples ready: {imported}/2");
+        }
+
+        /// <summary>
+        /// TextMeshPro shaders + settings (needed by labels, signage, UI). The .unitypackage is a tar.gz of
+        /// GUID folders; it is unpacked synchronously here because AssetDatabase package import is deferred
+        /// and never completes in a batch run that exits right away.
+        /// </summary>
+        public static void ImportTmpEssentials()
+        {
+            if (System.IO.File.Exists("Assets/TextMesh Pro/Resources/TMP Settings.asset")) return;
+            foreach (var dir in System.IO.Directory.GetDirectories("Library/PackageCache", "com.unity.ugui@*"))
+            {
+                string pkg = System.IO.Path.Combine(dir, "Package Resources", "TMP Essential Resources.unitypackage");
+                if (!System.IO.File.Exists(pkg)) continue;
+                int n = UnpackUnityPackage(pkg);
+                AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+                Debug.Log($"[Setup] TMP Essential Resources unpacked ({n} assets).");
+                return;
+            }
+            Debug.LogWarning("[Setup] TMP Essential Resources package not found.");
+        }
+
+        static int UnpackUnityPackage(string pkg)
+        {
+            var entries = new Dictionary<string, Dictionary<string, byte[]>>();
+            using (var fs = System.IO.File.OpenRead(pkg))
+            using (var gz = new System.IO.Compression.GZipStream(fs, System.IO.Compression.CompressionMode.Decompress))
+            using (var ms = new System.IO.MemoryStream())
+            {
+                gz.CopyTo(ms);
+                var data = ms.ToArray();
+                int pos = 0;
+                while (pos + 512 <= data.Length)
+                {
+                    string name = System.Text.Encoding.ASCII.GetString(data, pos, 100).TrimEnd('\0');
+                    if (name.Length == 0) break;
+                    string sizeOct = System.Text.Encoding.ASCII.GetString(data, pos + 124, 12).Trim('\0', ' ');
+                    long size = sizeOct.Length > 0 ? System.Convert.ToInt64(sizeOct, 8) : 0;
+                    string prefix = System.Text.Encoding.ASCII.GetString(data, pos + 345, 155).TrimEnd('\0');
+                    if (prefix.Length > 0) name = prefix + "/" + name;
+                    pos += 512;
+                    var parts = name.TrimStart('.', '/').Split('/');
+                    if (parts.Length == 2 && size > 0)
+                    {
+                        var bytes = new byte[size];
+                        System.Array.Copy(data, pos, bytes, 0, size);
+                        if (!entries.TryGetValue(parts[0], out var files)) entries[parts[0]] = files = new Dictionary<string, byte[]>();
+                        files[parts[1]] = bytes;
+                    }
+                    pos += (int)((size + 511) / 512 * 512);
+                }
+            }
+            int count = 0;
+            foreach (var files in entries.Values)
+            {
+                if (!files.TryGetValue("pathname", out var pn)) continue;
+                string path = System.Text.Encoding.UTF8.GetString(pn).Split('\n')[0].Trim();
+                if (files.TryGetValue("asset", out var asset))
+                {
+                    System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+                    System.IO.File.WriteAllBytes(path, asset);
+                    count++;
+                }
+                else System.IO.Directory.CreateDirectory(path);
+                if (files.TryGetValue("asset.meta", out var meta)) System.IO.File.WriteAllBytes(path + ".meta", meta);
+            }
+            return count;
         }
 
         static void ConfigurePlayer()

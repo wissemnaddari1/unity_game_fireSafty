@@ -110,13 +110,14 @@ namespace Project.FS.XR
         void OnHoverEntered(HoverEnterEventArgs args)
         {
             _hoverCount++;
-            _target.SetHighlighted(true);
+            _target.SetHovered(Get(args.interactorObject), true);
         }
 
         void OnHoverExited(HoverExitEventArgs args)
         {
-            _hoverCount = Mathf.Max(0, _hoverCount - 1);
-            if (_hoverCount == 0) _target.SetHighlighted(false);
+            if (_hoverCount == 0) return;
+            _hoverCount--;
+            _target.SetHovered(Get(args.interactorObject), false);
         }
     }
 }

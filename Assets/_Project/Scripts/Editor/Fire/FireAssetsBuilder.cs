@@ -59,7 +59,7 @@ namespace Project.EditorTools
             return m;
         }
 
-        static Material ParticleMat(string name, Texture2D tex, bool additive, bool soft, Color color, bool flipbookBlend = false)
+        public static Material ParticleMat(string name, Texture2D tex, bool additive, bool soft, Color color, bool flipbookBlend = false)
         {
             EditorKit.EnsureFolder(MatDir);
             string path = MatDir + "/" + name + ".mat";

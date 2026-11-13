@@ -45,6 +45,17 @@ namespace Project.FS.XR
             {
                 sb.Append("Hover: ").Append(interactor.Hovered != null ? interactor.Hovered.DisplayName : "-").Append('\n');
                 sb.Append("Held: ").Append(interactor.Held != null ? interactor.Held.DisplayName : "-").Append('\n');
+                if (interactor.HeldBehaviour is Extinguisher ext)
+                {
+                    var p = ext.Pass;
+                    sb.Append("  pin ").Append(ext.PinPulled ? "OUT" : "IN").Append("  charge ").Append(Mathf.RoundToInt(ext.Charge01 * 100f)).Append("%  ")
+                      .Append(ext.IsDischarging ? "DISCHARGING" : "").Append('\n');
+                    sb.Append("  PASS ").Append(p.Score).Append("/100  base-aim ").Append(Mathf.RoundToInt(p.BaseAimRatio * 100f))
+                      .Append("%  sweeps ").Append(p.SweepReversals).Append("  dist ").Append(ext.TargetDistance.ToString("0.0")).Append(" m\n");
+                }
+                var focused = InteractableBehaviour.Focused;
+                if (focused is FireDoor door && door.LastCheckedTemperature >= 0f)
+                    sb.Append("  door checked: ").Append(Mathf.RoundToInt(door.LastCheckedTemperature)).Append(" °C\n");
             }
             var c = ComfortSettings.Current;
             sb.Append("Comfort: ").Append(c.locomotion == LocomotionStyle.Teleport ? "teleport" : "smooth")

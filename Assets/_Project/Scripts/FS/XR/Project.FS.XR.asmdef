@@ -3,6 +3,7 @@
     "rootNamespace": "Project.FS.XR",
     "references": [
         "Project.Core",
+        "Project.Fire",
         "Unity.InputSystem",
         "Unity.XR.Interaction.Toolkit",
         "Unity.XR.CoreUtils",

@@ -6,8 +6,9 @@ namespace Project.FS.XR
 {
     /// <summary>
     /// Desktop "hand" used in both first and third person. Sphere-casts from the camera
-    /// (NonAlloc), highlights the nearest interactable, E grabs/releases (or presses non-grabbable
-    /// items), left mouse = use/squeeze. Same IInteractable calls as the XR bridge.
+    /// (NonAlloc), hovers the nearest interactable, E grabs/releases (or presses non-grabbable
+    /// items), left mouse = use/squeeze, Q = secondary (pull pin...). Same IInteractable calls as
+    /// the XR bridge. Also provides the camera aim point used to aim held equipment in third person.
     /// </summary>
     public sealed class DesktopInteractor : MonoBehaviour, IInteractor
     {
@@ -19,6 +20,7 @@ namespace Project.FS.XR
         [SerializeField] float probeRadius = 0.12f;
         [SerializeField] LayerMask mask = ~0;
         [SerializeField] float holdBlendSpeed = 14f;
+        [SerializeField] float aimRange = 15f;
 
         readonly RaycastHit[] _hits = new RaycastHit[12];
         InteractableBehaviour _hovered;
@@ -35,13 +37,28 @@ namespace Project.FS.XR
         public Transform ViewOrigin => viewOrigin;
         public IInteractable Hovered => _hovered;
         public IInteractable Held => _held;
+        public InteractableBehaviour HeldBehaviour => _held;
 
         /// <summary>Desktop has no rumble; listeners (camera shake, arm jolt) can react.</summary>
         public event Action<float, float> HapticRequested;
 
+        public static DesktopInteractor Active { get; private set; }
+
         public void SendHaptic(float amplitude, float duration) => HapticRequested?.Invoke(amplitude, duration);
 
         public void SetViewOrigin(Transform t) => viewOrigin = t;
+
+        void OnEnable() => Active = this;
+
+        /// <summary>World point under the screen centre (what the player is aiming at), up to aimRange.</summary>
+        public Vector3 AimPoint()
+        {
+            if (viewOrigin == null) return transform.position + transform.forward * 5f;
+            var ray = new Ray(viewOrigin.position, viewOrigin.forward);
+            if (Physics.Raycast(ray, out var hit, aimRange, mask, QueryTriggerInteraction.Ignore))
+                return hit.point;
+            return ray.GetPoint(aimRange);
+        }
 
         void Update()
         {
@@ -67,6 +84,7 @@ namespace Project.FS.XR
             {
                 if (input.UsePressed) _held.UseStarted(this);
                 else if (input.UseReleased) _held.UseEnded(this);
+                if (input.SecondaryPressed && _held is ISecondaryAction sec) sec.Secondary(this);
             }
         }
 
@@ -78,7 +96,7 @@ namespace Project.FS.XR
             Transform grip = _held.GripPoint;
             Quaternion gripLocal = Quaternion.Inverse(t.rotation) * grip.rotation;
             Quaternion targetRot = attachPoint.rotation * Quaternion.Inverse(gripLocal);
-            Vector3 gripOffsetWorld = targetRot * Quaternion.Inverse(t.rotation) * (grip.position - t.position);
+            Vector3 gripOffsetWorld = targetRot * (Quaternion.Inverse(t.rotation) * (grip.position - t.position));
             Vector3 targetPos = attachPoint.position - gripOffsetWorld;
             float k = 1f - Mathf.Exp(-holdBlendSpeed * Time.deltaTime);
             t.SetPositionAndRotation(Vector3.Lerp(t.position, targetPos, k), Quaternion.Slerp(t.rotation, targetRot, k));
@@ -100,21 +118,20 @@ namespace Project.FS.XR
                     if (col == null) continue;
                     var ib = col.GetComponentInParent<InteractableBehaviour>();
                     if (ib == null || !ib.CanInteract(this)) continue;
-                    if (reachOrigin != null && (ib.transform.position - reachOrigin.position).sqrMagnitude > (reach + 0.5f) * (reach + 0.5f)) continue;
+                    if (reachOrigin != null && (col.ClosestPoint(reachOrigin.position) - reachOrigin.position).sqrMagnitude > (reach + 0.3f) * (reach + 0.3f)) continue;
                     if (_hits[i].distance < bestDist) { bestDist = _hits[i].distance; best = ib; }
                 }
             }
             if (best == _hovered) return;
-            if (_hovered != null) _hovered.SetHighlighted(false);
+            if (_hovered != null) _hovered.SetHovered(this, false);
             _hovered = best;
-            if (_hovered != null) _hovered.SetHighlighted(true);
+            if (_hovered != null) _hovered.SetHovered(this, true);
         }
 
         void Grab(InteractableBehaviour target)
         {
+            if (_hovered != null) { _hovered.SetHovered(this, false); _hovered = null; }
             _held = target;
-            target.SetHighlighted(false);
-            _hovered = null;
             Transform t = target.transform;
             _heldOriginalParent = t.parent;
             var rb = target.Body;
@@ -137,7 +154,7 @@ namespace Project.FS.XR
             if (_held == null) return;
             var target = _held;
             _held = null;
-            target.GrabEnded(this);
+            // Restore physics first so the item can then place itself (blanket over a pan, bracket snap).
             target.transform.SetParent(_heldOriginalParent, true);
             for (int i = 0; i < _heldColliders.Length; i++)
                 if (_heldColliders[i] != null) _heldColliders[i].enabled = true;
@@ -148,13 +165,15 @@ namespace Project.FS.XR
                 rb.isKinematic = _heldWasKinematic;
                 rb.useGravity = _heldHadGravity;
             }
+            target.GrabEnded(this);
         }
 
         void OnDisable()
         {
             if (_pressing != null) { _pressing.UseEnded(this); _pressing = null; }
             Release();
-            if (_hovered != null) { _hovered.SetHighlighted(false); _hovered = null; }
+            if (_hovered != null) { _hovered.SetHovered(this, false); _hovered = null; }
+            if (Active == this) Active = null;
         }
     }
 }

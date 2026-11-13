@@ -1,0 +1,373 @@
+using Project.Core;
+using Project.Fire;
+using UnityEngine;
+
+namespace Project.FS.XR
+{
+    /// <summary>
+    /// Portable extinguisher (water / foam / CO2 / powder) and hose reel (unlimited, tethered).
+    /// PASS: the pin must be pulled (VR: grab the ring with the other hand; desktop: Q or E on the ring),
+    /// aim at the base of the flames, squeeze the lever (trigger / left mouse), sweep side to side.
+    /// The jet queries the fire simulation (NonAlloc) at 10 Hz and applies the agent with an aim quality
+    /// computed from where the jet crosses the flame column. Wrong agent → flare-up / shock hazard,
+    /// logged and scored. Charge, pressure gauge, lever, hose and haptics are all driven here.
+    /// </summary>
+    public sealed class Extinguisher : InteractableBehaviour, ISecondaryAction
+    {
+        const float TickInterval = 0.1f;
+
+        [Header("Parts")]
+        [SerializeField] ExtinguisherPin pin;
+        [SerializeField] GameObject tamperSeal;
+        [SerializeField] Transform lever;
+        [SerializeField] float leverSqueezeAngle = -16f;
+        [SerializeField] Transform nozzlePivot;
+        [SerializeField] Transform nozzle;
+        [Tooltip("Where the nozzle is held while discharging (in front of the body); rest pose = nozzlePivot's initial pose.")]
+        [SerializeField] Transform aimPose;
+        [SerializeField] Transform gaugeNeedle;
+        [SerializeField] float needleEmptyDeg = 70f;
+        [SerializeField] float needleFullDeg = -55f;
+        [Header("Hose")]
+        [SerializeField] LineRenderer hose;
+        [SerializeField] Transform hoseRoot;
+        [SerializeField] Transform tetherAnchor;
+        [SerializeField] float tetherLength = 18f;
+        [Header("FX")]
+        [SerializeField] ParticleSystem jet;
+        [SerializeField] ParticleSystem impact;
+        [SerializeField] AudioSource dischargeAudio;
+        [SerializeField] AudioSource oneShotAudio;
+        [SerializeField] AudioClip pinClip;
+        [SerializeField] AudioClip emptyClip;
+
+        readonly int[] _nodes = new int[24];
+        readonly Vector3[] _hosePts = new Vector3[14];
+        readonly PassTracker _pass = new PassTracker();
+        float _charge;
+        float _tickAcc;
+        float _leverT;
+        float _hapticAcc;
+        float _lastWrongLog = -10f;
+        bool _wasDischarging;
+        bool _loggedEmpty;
+        bool _hadTarget;
+        float _targetDistance = -1f, _targetAimH, _targetLateral;
+        Quaternion _nozzleRest;
+        Vector3 _nozzleRestPos;
+
+        public PassTracker Pass => _pass;
+        public bool PinPulled => pin == null || pin.Pulled;
+        public float Charge01 => Definition == null || Definition.unlimited ? 1f : Mathf.Clamp01(_charge / Mathf.Max(0.01f, Definition.charge));
+        public float Pressure01 => Definition != null && Definition.unlimited ? 1f : Mathf.Sqrt(Charge01);
+        public bool IsDischarging { get; private set; }
+        public ExtinguishingAgent Agent => Definition != null ? Definition.agent : ExtinguishingAgent.Water;
+        public bool HasTarget => _hadTarget;
+        public float TargetAimHeight01 => _targetAimH;
+        public float TargetDistance => _targetDistance;
+        public Transform Nozzle => nozzle;
+        public string SecondaryLabel => PinPulled ? null : "Pull pin";
+
+        /// <summary>Raised when a PASS attempt ends (release / empty): (extinguisher, score 0-100, flags).</summary>
+        public static event System.Action<Extinguisher, int, PassFlags> PassCompleted;
+
+        protected override void Awake()
+        {
+            base.Awake();
+            _charge = Definition != null ? Definition.charge : 6f;
+            if (Definition != null)
+            {
+                _pass.MinSafeDistance = Definition.minSafeDistance;
+                _pass.MaxEffectiveDistance = Definition.range;
+            }
+            if (nozzlePivot != null) { _nozzleRest = nozzlePivot.localRotation; _nozzleRestPos = nozzlePivot.localPosition; }
+            if (pin != null) pin.Bind(this);
+            if (jet != null) { var em = jet.emission; em.enabled = false; }
+            UpdateGauge();
+        }
+
+        public void Secondary(IInteractor interactor) => PullPin(interactor);
+
+        public void PullPin(IInteractor interactor)
+        {
+            if (PinPulled && pin != null && pin.Pulled) return;
+            if (pin != null) pin.Detach();
+            if (tamperSeal != null) tamperSeal.SetActive(false);
+            _pass.PullPin();
+            if (oneShotAudio != null && pinClip != null) oneShotAudio.PlayOneShot(pinClip);
+            interactor?.SendHaptic(0.45f, 0.05f);
+            DecisionLog.Shared.Add(EquipCodes.PinPulled, DisplayName, DecisionSeverity.Good, interactor != null ? InteractionNames.Of(interactor.Kind) : "auto");
+            EquipmentEvents.Raise(EquipCodes.PinPulled, DisplayName, transform.position);
+        }
+
+        protected override void OnGrabbed(IInteractor interactor)
+        {
+            _pass.Reset();
+            if (PinPulled && pin != null && pin.Pulled) _pass.PullPin();
+        }
+
+        protected override void OnUseStarted(IInteractor interactor)
+        {
+            if (!PinPulled)
+            {
+                _pass.SqueezeBlocked();
+                interactor.SendHaptic(0.9f, 0.04f);
+                DecisionLog.Shared.Add(EquipCodes.SqueezePinIn, DisplayName, DecisionSeverity.Warning, InteractionNames.Of(interactor.Kind));
+                EquipmentEvents.Raise(EquipCodes.SqueezePinIn, DisplayName, transform.position);
+            }
+        }
+
+        protected override void OnReleased(IInteractor interactor)
+        {
+            ReportPass();
+        }
+
+        void ReportPass()
+        {
+            if (_pass.DischargeTime < 0.5f) return;
+            int score = _pass.Score;
+            var flags = _pass.Flags;
+            DecisionLog.Shared.Add(EquipCodes.PassResult, DisplayName + " PASS " + score + " (" + flags + ")",
+                score >= 80 ? DecisionSeverity.Good : score >= 40 ? DecisionSeverity.Warning : DecisionSeverity.Error, "PASS");
+            EquipmentEvents.Raise(EquipCodes.PassResult, DisplayName, transform.position);
+            PassCompleted?.Invoke(this, score, flags);
+            _pass.Reset();
+            if (PinPulled) _pass.PullPin();
+        }
+
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            bool hasAgent = Definition == null || Definition.unlimited || _charge > 0f;
+            bool discharging = IsHeld && IsUsing && PinPulled && hasAgent;
+            IsDischarging = discharging;
+
+            AimNozzle(dt);
+
+            float leverTarget = IsUsing && PinPulled ? 1f : (IsUsing ? 0.12f : 0f);
+            _leverT = Mathf.MoveTowards(_leverT, leverTarget, dt * 10f);
+            if (lever != null) lever.localRotation = Quaternion.Euler(leverSqueezeAngle * _leverT, 0f, 0f);
+
+            if (discharging != _wasDischarging)
+            {
+                _wasDischarging = discharging;
+                if (jet != null) { var em = jet.emission; em.enabled = discharging; }
+                if (dischargeAudio != null) { if (discharging) dischargeAudio.Play(); else dischargeAudio.Stop(); }
+                if (discharging)
+                {
+                    DecisionLog.Shared.Add(EquipCodes.Discharge, DisplayName, DecisionSeverity.Info, "PASS");
+                    EquipmentEvents.Raise(EquipCodes.Discharge, DisplayName, transform.position);
+                }
+            }
+
+            if (discharging)
+            {
+                float p = Pressure01;
+                if (jet != null)
+                {
+                    var main = jet.main;
+                    main.startSpeedMultiplier = Mathf.Lerp(2f, Definition != null ? Definition.range * 2.2f : 8f, p);
+                }
+                if (dischargeAudio != null) dischargeAudio.pitch = Mathf.Lerp(0.7f, 1.05f, p);
+                _hapticAcc += dt;
+                if (_hapticAcc >= 0.1f)
+                {
+                    _hapticAcc = 0f;
+                    Holder?.SendHaptic(0.12f + 0.18f * p, 0.1f);
+                }
+                _tickAcc += dt;
+                while (_tickAcc >= TickInterval)
+                {
+                    _tickAcc -= TickInterval;
+                    ApplyTick(TickInterval);
+                }
+            }
+            else
+            {
+                _tickAcc = 0f;
+                _hadTarget = false;
+            }
+
+            _pass.Sample(dt, discharging, _hadTarget, _targetDistance, _targetAimH, _targetLateral);
+
+            if (IsHeld && IsUsing && PinPulled && !hasAgent && !_loggedEmpty)
+            {
+                _loggedEmpty = true;
+                if (oneShotAudio != null && emptyClip != null) oneShotAudio.PlayOneShot(emptyClip);
+                DecisionLog.Shared.Add(EquipCodes.Empty, DisplayName, DecisionSeverity.Warning, "PASS");
+                EquipmentEvents.Raise(EquipCodes.Empty, DisplayName, transform.position);
+                ReportPass();
+            }
+            UpdateGauge();
+        }
+
+        void LateUpdate()
+        {
+            UpdateHose();
+            if (tetherAnchor != null && IsHeld)
+            {
+                // Hose reel: the nozzle cannot be carried further than the hose length.
+                Vector3 d = transform.position - tetherAnchor.position;
+                if (d.sqrMagnitude > tetherLength * tetherLength)
+                    transform.position = tetherAnchor.position + d.normalized * tetherLength;
+            }
+        }
+
+        void AimNozzle(float dt)
+        {
+            if (nozzlePivot == null) return;
+            float k = 1f - Mathf.Exp(-10f * dt);
+            Vector3 wantPos = IsHeld && aimPose != null ? aimPose.localPosition : _nozzleRestPos;
+            nozzlePivot.localPosition = Vector3.Lerp(nozzlePivot.localPosition, wantPos, k);
+            var di = DesktopInteractor.Active;
+            if (IsHeld && di != null && ReferenceEquals(Holder, di))
+            {
+                // Desktop (first/third person): the hose follows the camera aim point.
+                Vector3 target = di.AimPoint();
+                Vector3 dir = target - nozzlePivot.position;
+                if (dir.sqrMagnitude > 0.01f)
+                {
+                    Quaternion want = Quaternion.LookRotation(dir, Vector3.up);
+                    nozzlePivot.rotation = Quaternion.Slerp(nozzlePivot.rotation, want, 1f - Mathf.Exp(-18f * dt));
+                }
+            }
+            else
+            {
+                // VR / resting: the nozzle follows the aim pose (held) or hangs in its holder.
+                Quaternion want = IsHeld && aimPose != null ? aimPose.localRotation : _nozzleRest;
+                nozzlePivot.localRotation = Quaternion.Slerp(nozzlePivot.localRotation, want, k);
+            }
+        }
+
+        void ApplyTick(float dt)
+        {
+            var def = Definition;
+            float rate = def != null ? def.charge / Mathf.Max(1f, def.dischargeSeconds) : 0.2f;
+            float p = Pressure01;
+            float used = rate * dt * Mathf.Lerp(0.4f, 1f, p);
+            if (def == null || !def.unlimited) _charge = Mathf.Max(0f, _charge - used);
+
+            _hadTarget = false;
+            _targetDistance = -1f;
+            var fs = FireSystem.Instance;
+            if (fs == null || nozzle == null) return;
+            float range = (def != null ? def.range : 4f) * Mathf.Lerp(0.45f, 1f, p);
+            Vector3 origin = nozzle.position;
+            Vector3 dir = nozzle.forward;
+            int n = fs.BurningNodesInCone(origin, dir, range + 0.5f, 30f, _nodes);
+            if (n == 0) return;
+
+            int hits = 0;
+            float bestD = float.MaxValue;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    int node = _nodes[i];
+                    if (!JetCrosses(fs, node, origin, dir, out float d, out float aimH, out Vector3 cross)) continue;
+                    if (pass == 0)
+                    {
+                        hits++;
+                        if (d < bestD)
+                        {
+                            bestD = d;
+                            _targetAimH = aimH;
+                            Vector3 flatTo = fs.Sim.Position(node) - origin; flatTo.y = 0f;
+                            Vector3 flatDir = dir; flatDir.y = 0f;
+                            _targetLateral = Vector3.SignedAngle(flatTo, flatDir, Vector3.up);
+                        }
+                        continue;
+                    }
+                    float quality = aimH <= 0.35f ? 1f : Mathf.Lerp(1f, 0.25f, (aimH - 0.35f) / 0.65f);
+                    var outcome = fs.ApplyAgent(node, Agent, used / hits, quality);
+                    if (impact != null)
+                    {
+                        impact.transform.position = cross;
+                        impact.Emit(2);
+                    }
+                    if (outcome == AgentOutcome.FlareUp || outcome == AgentOutcome.ElectricalHazard || outcome == AgentOutcome.GasHazard)
+                        WrongAgent(fs, node, outcome);
+                }
+                if (hits == 0) return;
+            }
+            _hadTarget = true;
+            _targetDistance = bestD;
+        }
+
+        bool JetCrosses(FireSystem fs, int node, Vector3 origin, Vector3 dir, out float distance, out float aimH01, out Vector3 cross)
+        {
+            Vector3 pos = fs.Sim.Position(node);
+            Vector3 to = pos - origin;
+            float t = Vector3.Dot(to, dir);
+            distance = new Vector2(to.x, to.z).magnitude;
+            aimH01 = 1f;
+            cross = pos;
+            if (t <= 0.1f) return false;
+            cross = origin + dir * t;
+            // Water and foam jets drop with distance; gas jets (CO2) and powder much less.
+            float drop = Agent == ExtinguishingAgent.Water || Agent == ExtinguishingAgent.Foam ? 0.045f * t * t : 0.015f * t * t;
+            cross.y -= drop;
+            var fo = fs.OwnerOf(node);
+            float radius = fo != null && fo.fuelType != null ? fo.fuelType.flameRadius : 0.3f;
+            float flameH = Mathf.Max(0.2f, fs.FlameHeight(node));
+            float lateral = new Vector2(cross.x - pos.x, cross.z - pos.z).magnitude;
+            float spread = 0.15f + t * Mathf.Tan((Definition != null ? Definition.coneHalfAngle : 9f) * Mathf.Deg2Rad);
+            if (lateral > radius + spread) return false;
+            float h = cross.y - pos.y;
+            if (h < -0.35f || h > flameH + 0.25f) return false;
+            aimH01 = Mathf.Clamp01(h / flameH);
+            return true;
+        }
+
+        void WrongAgent(FireSystem fs, int node, AgentOutcome outcome)
+        {
+            Holder?.SendHaptic(1f, 0.25f);
+            if (Time.time - _lastWrongLog < 3f) return;
+            _lastWrongLog = Time.time;
+            string detail = DisplayName + " on class " + fs.ClassOf(node) + " → " + outcome;
+            DecisionLog.Shared.Add(EquipCodes.WrongAgent, detail, outcome == AgentOutcome.FlareUp ? DecisionSeverity.Error : DecisionSeverity.Critical, "PASS");
+            EquipmentEvents.Raise(EquipCodes.WrongAgent, DisplayName, nozzle.position);
+        }
+
+        void UpdateGauge()
+        {
+            if (gaugeNeedle == null) return;
+            gaugeNeedle.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(needleEmptyDeg, needleFullDeg, Pressure01));
+        }
+
+        public void UpdateHose()
+        {
+            if (hose == null || hoseRoot == null || nozzlePivot == null) return;
+            // Positions are in the LineRenderer's local space (useWorldSpace = false) so the hose also
+            // looks right in edit mode and on prefabs placed anywhere.
+            Transform lr = hose.transform;
+            Vector3 a = lr.InverseTransformPoint(hoseRoot.position);
+            Vector3 b = lr.InverseTransformPoint(nozzlePivot.position);
+            float len = Vector3.Distance(a, b);
+            // Quadratic Bezier with a sag below the straight line.
+            Vector3 mid = (a + b) * 0.5f + lr.InverseTransformDirection(Vector3.down) * Mathf.Clamp(0.25f - len * 0.1f, 0.04f, 0.25f);
+            Vector3 c1 = a + lr.InverseTransformDirection(hoseRoot.forward) * 0.08f;
+            int count = _hosePts.Length;
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (count - 1f);
+                Vector3 p0 = Vector3.Lerp(c1, mid, t);
+                Vector3 p1 = Vector3.Lerp(mid, b, t);
+                _hosePts[i] = Vector3.Lerp(p0, p1, t);
+            }
+            _hosePts[0] = a;
+            if (hose.positionCount != count) hose.positionCount = count;
+            hose.SetPositions(_hosePts);
+        }
+
+        /// <summary>Refill (training reset between scenarios).</summary>
+        public void Refill()
+        {
+            _charge = Definition != null ? Definition.charge : 6f;
+            _loggedEmpty = false;
+            if (pin != null) pin.Reattach();
+            if (tamperSeal != null) tamperSeal.SetActive(true);
+            _pass.Reset();
+        }
+    }
+}

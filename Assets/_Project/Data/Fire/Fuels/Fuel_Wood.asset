@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dd90d57979dfaab438d169595ce6a133, type: 3}
+  m_Name: Fuel_Wood
+  m_EditorClassIdentifier: Project.Fire::Project.Fire.FuelType
+  displayName: Wood / furniture
+  displayNameFR: Bois / mobilier
+  displayNameAR: "\u062E\u0634\u0628 / \u0623\u062B\u0627\u062B"
+  parameters:
+    fireClass: 0
+    ignitionTemp: 300
+    growthRate: 0.08
+    burnRate: 0.015
+    heatOutput: 1
+    smokeYield: 0.5
+    sootYield: 0.35
+    spreadRadius: 1.6
+    smotherable: 0
+  smokeColor: {r: 0.33, g: 0.32, b: 0.3, a: 1}
+  flameTint: {r: 1, g: 1, b: 1, a: 1}
+  flameHeight: 1.1
+  flameRadius: 0.35

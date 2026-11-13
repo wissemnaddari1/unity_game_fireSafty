@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b2f49ef0b3104e24997ef50e909ea1d1, type: 3}
+  m_Name: Equip_gloves
+  m_EditorClassIdentifier: Project.FS.XR::Project.FS.XR.EquipmentDefinition
+  id: gloves
+  kind: 9
+  displayName: Disposable gloves
+  displayNameFR: "Gants \xE0 usage unique"
+  displayNameAR: "\u0642\u0641\u0627\u0632\u0627\u062A \u0637\u0628\u064A\u0629"
+  tooltip: Use (trigger / click) to put them on before touching a victim.
+  tooltipFR: "Utiliser (g\xE2chette / clic) pour les enfiler avant de toucher une victime."
+  tooltipAR: "\u0627\u0633\u062A\u0639\u0645\u0644\u0647\u0627 \u0642\u0628\u0644 \u0644\u0645\u0633 \u0627\u0644\u0645\u0635\u0627\u0628."
+  logCode: EQUIP_GLOVES
+  agent: 0
+  charge: 6
+  dischargeSeconds: 30
+  range: 4
+  coneHalfAngle: 9
+  minSafeDistance: 1.2
+  pressureBar: 15
+  unlimited: 0
+  classesLabel: A
+  bandColor: {r: 0.95, g: 0.95, b: 0.95, a: 1}

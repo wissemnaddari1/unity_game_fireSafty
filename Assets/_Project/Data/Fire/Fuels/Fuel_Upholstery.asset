@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dd90d57979dfaab438d169595ce6a133, type: 3}
+  m_Name: Fuel_Upholstery
+  m_EditorClassIdentifier: Project.Fire::Project.Fire.FuelType
+  displayName: Upholstery / foam
+  displayNameFR: Tissu / mousse
+  displayNameAR: "\u0642\u0645\u0627\u0634 / \u0625\u0633\u0641\u0646\u062C"
+  parameters:
+    fireClass: 0
+    ignitionTemp: 250
+    growthRate: 0.15
+    burnRate: 0.02
+    heatOutput: 1.4
+    smokeYield: 0.8
+    sootYield: 0.8
+    spreadRadius: 1.8
+    smotherable: 0
+  smokeColor: {r: 0.06, g: 0.055, b: 0.05, a: 1}
+  flameTint: {r: 1, g: 1, b: 1, a: 1}
+  flameHeight: 1.4
+  flameRadius: 0.45

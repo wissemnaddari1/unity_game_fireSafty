@@ -7,12 +7,12 @@ namespace Project.FS.XR
     /// Keyboard/mouse + gamepad input for desktop play (first and third person).
     /// Actions are built in code so the rig works without any asset wiring.
     /// WASD move, mouse look, Shift sprint, C crouch, X crawl, V camera, E grab/press,
-    /// LMB use (squeeze), Esc releases the cursor.
+    /// LMB use (squeeze), Q secondary (pull pin / open case), Esc releases the cursor.
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public sealed class DesktopInput : MonoBehaviour
     {
-        InputAction _move, _lookMouse, _lookStick, _sprint, _crouch, _crawl, _toggleView, _grab, _use, _cursor;
+        InputAction _move, _lookMouse, _lookStick, _sprint, _crouch, _crawl, _toggleView, _grab, _use, _cursor, _secondary;
 
         public Vector2 Move => _move.ReadValue<Vector2>();
         public Vector2 LookMouse => _lookMouse.ReadValue<Vector2>();
@@ -26,6 +26,7 @@ namespace Project.FS.XR
         public bool UseHeld => _use.IsPressed();
         public bool UsePressed => _use.WasPressedThisFrame();
         public bool UseReleased => _use.WasReleasedThisFrame();
+        public bool SecondaryPressed => _secondary.WasPressedThisFrame();
 
         /// <summary>When false (UI menus open) all gameplay input reads as idle.</summary>
         public bool GameplayEnabled { get; set; } = true;
@@ -51,6 +52,7 @@ namespace Project.FS.XR
             _grab = Button("Grab", "<Keyboard>/e", "<Gamepad>/buttonSouth");
             _use = Button("Use", "<Mouse>/leftButton", "<Gamepad>/rightTrigger");
             _cursor = Button("Cursor", "<Keyboard>/escape", null);
+            _secondary = Button("Secondary", "<Keyboard>/q", "<Gamepad>/buttonWest");
         }
 
         static InputAction Button(string name, string a, string b)
@@ -75,7 +77,7 @@ namespace Project.FS.XR
         void OnDestroy()
         {
             _move?.Dispose(); _lookMouse?.Dispose(); _lookStick?.Dispose(); _sprint?.Dispose(); _crouch?.Dispose();
-            _crawl?.Dispose(); _toggleView?.Dispose(); _grab?.Dispose(); _use?.Dispose(); _cursor?.Dispose();
+            _crawl?.Dispose(); _toggleView?.Dispose(); _grab?.Dispose(); _use?.Dispose(); _cursor?.Dispose(); _secondary?.Dispose();
         }
 
         void SetAll(bool on)
@@ -84,12 +86,12 @@ namespace Project.FS.XR
             if (on)
             {
                 _move.Enable(); _lookMouse.Enable(); _lookStick.Enable(); _sprint.Enable(); _crouch.Enable();
-                _crawl.Enable(); _toggleView.Enable(); _grab.Enable(); _use.Enable(); _cursor.Enable();
+                _crawl.Enable(); _toggleView.Enable(); _grab.Enable(); _use.Enable(); _cursor.Enable(); _secondary.Enable();
             }
             else
             {
                 _move.Disable(); _lookMouse.Disable(); _lookStick.Disable(); _sprint.Disable(); _crouch.Disable();
-                _crawl.Disable(); _toggleView.Disable(); _grab.Disable(); _use.Disable(); _cursor.Disable();
+                _crawl.Disable(); _toggleView.Disable(); _grab.Disable(); _use.Disable(); _cursor.Disable(); _secondary.Disable();
             }
         }
 
