@@ -111,6 +111,7 @@ namespace Project.EditorTools
             ac.AddParameter("Action", AnimatorControllerParameterType.Int);
             ac.AddParameter("Upper", AnimatorControllerParameterType.Int);
             ac.AddParameter("Variant", AnimatorControllerParameterType.Float);
+            ac.AddParameter(new AnimatorControllerParameter { name = "MoveDir", type = AnimatorControllerParameterType.Float, defaultFloat = 1f });
 
             var baseLayer = ac.layers[0];
             baseLayer.iKPass = true;
@@ -127,6 +128,8 @@ namespace Project.EditorTools
                 ? Tree(ac, "Crawl", new[] { (Clip(clips, "Crawl_Loop"), 0.5f) })
                 : Tree(ac, "Crawl", new[] { (Clip(clips, "Crouch_Idle_Loop"), 0f), (Clip(clips, "Crouch_Fwd_Loop"), 0.6f) });
 
+            // MoveDir (1 forward, -1 backpedal) plays the locomotion cycles in reverse when walking backwards.
+            foreach (var st in new[] { loco, crouch, crawl }) { st.speedParameterActive = true; st.speedParameter = "MoveDir"; }
             Stance(sm, loco, 0); Stance(sm, crouch, 1); Stance(sm, crawl, 2);
 
             // Full-body actions.

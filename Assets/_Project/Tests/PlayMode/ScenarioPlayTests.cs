@@ -137,6 +137,13 @@ namespace Project.Tests
             var r = ScenarioRunner.Instance;
             Assert.IsNotNull(r);
             Assert.AreEqual("F1", r.Current.id);
+            // The bin must be reachable on foot from the office spawn (desks once blocked the aisles).
+            var spawn = BuildingDirectory.Instance.Anchor("Spawn_Office");
+            var binGo = GameObject.Find("Fire_F1_WasteBin");
+            Assert.IsTrue(UnityEngine.AI.NavMesh.SamplePosition(binGo.transform.position, out var near, 1.0f, UnityEngine.AI.NavMesh.AllAreas), "no walkable floor within 1 m of the bin");
+            var path = new UnityEngine.AI.NavMeshPath();
+            UnityEngine.AI.NavMesh.CalculatePath(spawn.position, near.position, UnityEngine.AI.NavMesh.AllAreas, path);
+            Assert.AreEqual(UnityEngine.AI.NavMeshPathStatus.PathComplete, path.status, "the F1 bin must be reachable from the office spawn");
             yield return Shot("F1_Briefing");
             Time.timeScale = 3f;
             yield return Until(() => r.Phase == ScenarioPhase.Running, 15f);
@@ -145,7 +152,7 @@ namespace Project.Tests
             yield return Until(() => fs.Sim.State(bin.FirstNode) == NodeState.Burning, 10f);
             Assert.AreEqual(NodeState.Burning, fs.Sim.State(bin.FirstNode), "bin did not ignite");
             Time.timeScale = 1f;
-            Look(new Vector3(12.2f, 0f, 3.6f), bin.transform.position);
+            Look(new Vector3(15.0f, 0f, 0.6f), bin.transform.position);  // down the south aisle
             yield return new WaitForSeconds(1.2f);
             yield return Shot("F1_Guided_BinFire");
             Time.timeScale = 3f;
@@ -171,6 +178,9 @@ namespace Project.Tests
             Assert.IsNotNull(ev.LastReport, "no report");
             StringAssert.IsMatch("^[A-F]$", ev.LastReport.grade);
             Assert.IsTrue(File.Exists(ev.LastExportPath), "report not exported");
+            // Report buttons must be clickable: an EventSystem, and gameplay input released (no cursor re-lock).
+            Assert.IsNotNull(UnityEngine.EventSystems.EventSystem.current, "report buttons need an EventSystem");
+            foreach (var di in Object.FindObjectsByType<DesktopInput>()) Assert.IsFalse(di.GameplayEnabled, "gameplay input must be off on the report");
             Look(ap.transform.position + new Vector3(0f, 0f, 6f), ap.transform.position);
             yield return Shot("F1_Report");
         }

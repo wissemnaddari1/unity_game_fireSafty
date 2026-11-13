@@ -39,7 +39,16 @@ namespace Project.FS.Evaluation
             }
             else scaler.dynamicPixelsPerUnit = 10f;
             go.AddComponent<GraphicRaycaster>();
+            if (!worldSpace) EnsureEventSystem();
             return c;
+        }
+
+        /// <summary>uGUI buttons need an EventSystem; game scenes are built without one.</summary>
+        public static void EnsureEventSystem()
+        {
+            if (UnityEngine.EventSystems.EventSystem.current != null || Object.FindAnyObjectByType<UnityEngine.EventSystems.EventSystem>() != null) return;
+            var es = new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem));
+            es.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
         }
 
         public static RectTransform Rect(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)

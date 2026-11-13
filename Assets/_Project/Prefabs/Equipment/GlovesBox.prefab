@@ -584,7 +584,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 7118853421091629450, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
+  - {fileID: 1226270948689915359, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -633,7 +633,7 @@ MonoBehaviour:
     GANTS / GLOVES'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
-  m_sharedMaterial: {fileID: 7118853421091629450, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
+  m_sharedMaterial: {fileID: 1226270948689915359, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []

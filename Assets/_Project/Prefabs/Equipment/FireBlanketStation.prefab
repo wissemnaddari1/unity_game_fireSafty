@@ -868,7 +868,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 7118853421091629450, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
+  - {fileID: 1226270948689915359, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -915,7 +915,7 @@ MonoBehaviour:
   m_text: "\u2193 PULL / TIRER \u2193"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
-  m_sharedMaterial: {fileID: 7118853421091629450, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
+  m_sharedMaterial: {fileID: 1226270948689915359, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -1112,7 +1112,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 7118853421091629450, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
+  - {fileID: 1226270948689915359, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -1159,7 +1159,7 @@ MonoBehaviour:
   m_text: "FIRE BLANKET\nCOUVERTURE ANTI-FEU\n\uFED6\uFEF3\uFEAE\uFEA4\uFEDF\uFE8D \uFE94\uFEF4\uFEE7\uFE8E\uFEC4\uFE91"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
-  m_sharedMaterial: {fileID: 7118853421091629450, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
+  m_sharedMaterial: {fileID: 1226270948689915359, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -1683,7 +1683,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 7118853421091629450, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
+  - {fileID: 1226270948689915359, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -1730,7 +1730,7 @@ MonoBehaviour:
   m_text: "COUVERTURE ANTI-FEU  \u2022  FIRE BLANKET\n\uFED6\uFEF3\uFEAE\uFEA4\uFEDF\uFE8D \uFE94\uFEF4\uFEE7\uFE8E\uFEC4\uFE91"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
-  m_sharedMaterial: {fileID: 7118853421091629450, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
+  m_sharedMaterial: {fileID: 1226270948689915359, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []

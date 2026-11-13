@@ -22,7 +22,10 @@ namespace Project.FS.XR
         [SerializeField] Transform thirdPersonHandMount;
         [SerializeField] ViewMode initialView = ViewMode.FirstPerson;
 
+        [SerializeField] float hideBodyDistance = 0.9f;
+
         CameraModeState _state;
+        bool _bodyHidden;
 
         public CameraModeState State
         {
@@ -47,11 +50,25 @@ namespace Project.FS.XR
                 DecisionLog.Shared.Add("CAMERA", State.View == ViewMode.FirstPerson ? "FirstPerson" : "ThirdPerson");
         }
 
+        void LateUpdate()
+        {
+            if (State.View == ViewMode.FirstPerson || avatarRenderers == null) return;
+            var cam = Camera.main;
+            if (cam == null) return;
+            Vector3 chest = transform.position + Vector3.up * 1.3f;
+            bool hide = (cam.transform.position - chest).sqrMagnitude < hideBodyDistance * hideBodyDistance;
+            if (hide == _bodyHidden) return;
+            _bodyHidden = hide;
+            for (int i = 0; i < avatarRenderers.Length; i++)
+                if (avatarRenderers[i] != null) avatarRenderers[i].shadowCastingMode = hide ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+        }
+
         public void SetPlatform(PlatformMode platform) => State.SetPlatform(platform);
 
         public void Apply(ViewMode view)
         {
             bool fp = view == ViewMode.FirstPerson;
+            _bodyHidden = fp;
             if (firstPersonCamera != null) firstPersonCamera.SetActive(fp);
             if (thirdPersonCamera != null) thirdPersonCamera.SetActive(!fp);
             if (avatarRenderers != null)

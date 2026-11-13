@@ -22,6 +22,7 @@ namespace Project.AI
         static readonly int s_Action = Animator.StringToHash("Action");
         static readonly int s_Upper = Animator.StringToHash("Upper");
         static readonly int s_Variant = Animator.StringToHash("Variant");
+        static readonly int s_MoveDir = Animator.StringToHash("MoveDir");
 
         [SerializeField] float lookWeight = 0.7f;
         [SerializeField] float lookBodyWeight = 0.15f;
@@ -54,6 +55,9 @@ namespace Project.AI
             _speed = Mathf.Lerp(_speed, metresPerSecond, 0.35f);
             _anim.SetFloat(s_Speed, _speed);
         }
+
+        /// <summary>1 = forward, -1 = walking backwards (locomotion cycles play in reverse).</summary>
+        public void SetMoveDirection(float dir) => _anim.SetFloat(s_MoveDir, dir);
 
         public void SetStance(int stance)
         {

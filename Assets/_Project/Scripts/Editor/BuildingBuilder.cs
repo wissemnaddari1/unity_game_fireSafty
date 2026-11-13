@@ -557,26 +557,31 @@ namespace Project.EditorTools
         }
 
         static readonly List<Vector3> s_DeskSpots = new List<Vector3>();
+        static readonly List<float> s_DeskYaws = new List<float>();
 
         static void FurnishOffice()
         {
             s_DeskSpots.Clear();
+            s_DeskYaws.Clear();
             int i = 0;
-            // Three rows of four workstations (pairs facing each other).
-            for (int row = 0; row < 2; row++)
-                for (int col = 0; col < 4; col++)
-                {
-                    float x = 10.0f + col * 2.6f;
-                    float z = 1.6f + row * 2.6f;
-                    Workstation(new Vector3(x, 0f, z), 0f, rOffice, i);
-                    s_DeskSpots.Add(new Vector3(x, 0f, z - 0.8f));
-                    i++;
-                    Workstation(new Vector3(x, 0f, z + 1.0f), 180f, rOffice, i);
-                    s_DeskSpots.Add(new Vector3(x, 0f, z + 1.8f));
-                    i++;
-                }
-            // F1 fire origin: waste paper bin under the desk near the printer.
-            var bin = K("trashcan", new Vector3(10.6f, 0f, 1.05f), 0f, 0.42f);
+            // Two bands of back-to-back workstations running north-south (3 per side, 12 desks), so every desk
+            // is reached from an aisle: west aisle ~1 m, centre aisle 1.2 m clear, east side open to the meeting
+            // corner, north and south aisles ~1 m. (The earlier east-west rows left chairs touching between rows.)
+            float[] bands = { 10.7f, 14.9f };
+            float[] rowsZ = { 1.75f, 3.2f, 4.65f };
+            foreach (float c in bands)
+                foreach (float z in rowsZ)
+                    for (int side = 0; side < 2; side++)
+                    {
+                        float yaw = side == 0 ? 90f : -90f;          // chair on the outside of the band
+                        var pos = new Vector3(c + (side == 0 ? -0.5f : 0.5f), 0f, z);
+                        Workstation(pos, yaw, rOffice, i);
+                        s_DeskSpots.Add(pos + Quaternion.Euler(0f, yaw, 0f) * new Vector3(0f, 0f, -0.8f));
+                        s_DeskYaws.Add(yaw);
+                        i++;
+                    }
+            // F1 fire origin: waste paper bin at the south end of the first band, reachable from two aisles.
+            var bin = K("trashcan", new Vector3(11.5f, 0f, 0.72f), 0f, 0.42f);
             var binFuel = Burnable(bin, "Paper", 2f, rOffice, -1, -1, new Vector3(0f, 0.4f, 0f));
             if (binFuel != null) binFuel.gameObject.name = "Fire_F1_WasteBin";
             if (bin != null)
@@ -624,7 +629,7 @@ namespace Project.EditorTools
             K("pottedPlant", new Vector3(21.5f, 0f, 5.2f), 0f, 1.2f);
             K("lampSquareFloor", new Vector3(21.5f, 0f, 3.2f), 0f, 1.6f);
             K("coatRack", new Vector3(18.7f, 0f, 6.7f), 180f, 1.75f);
-            K("trashcan", new Vector3(15.6f, 0f, 3.6f), 0f, 0.42f);
+            K("trashcan", new Vector3(17.0f, 0f, 5.9f), 0f, 0.42f);
             K("trashcan", new Vector3(18.2f, 0f, 1.1f), 0f, 0.42f);
             Whiteboard(new Vector3(17.2f, 1.5f, 6.92f), 180f);
             Painting(new Vector3(8.08f, 1.6f, 0.9f), 90f, new Color(0.3f, 0.5f, 0.35f));
@@ -1356,7 +1361,7 @@ namespace Project.EditorTools
             Anchor("Spawn_Corridor", new Vector3(4.5f, 0f, 8.2f), 90f);
             Anchor("Spawn_Reception", new Vector3(3f, 0f, 2.0f), 0f);
             Anchor("Spawn_Outside", new Vector3(6f, 0f, -12f), 0f);
-            for (int i = 0; i < s_DeskSpots.Count; i++) Anchor("Desk_" + i.ToString("00"), s_DeskSpots[i], i % 2 == 0 ? 0f : 180f);
+            for (int i = 0; i < s_DeskSpots.Count; i++) Anchor("Desk_" + i.ToString("00"), s_DeskSpots[i], s_DeskYaws[i]);
             Anchor("NPC_Kitchen_0", new Vector3(24.3f, 0f, 3.6f), 0f);
             Anchor("NPC_Kitchen_1", new Vector3(27.1f, 0f, 5.1f), 180f);
             Anchor("NPC_Reception", new Vector3(5.2f, 0f, 4.3f), 180f);
@@ -1381,12 +1386,12 @@ namespace Project.EditorTools
             var lift = Anchor("LiftLobby", new Vector3(1.2f, 0f, 1.4f), -90f);
             var spots = new List<(Vector3 pos, float yaw, CharAction act, NpcPersonality pers)>
             {
-                (s_DeskSpots[0], 0f, CharAction.Sit, NpcPersonality.Cooperative),
-                (s_DeskSpots[3], 180f, CharAction.Sit, NpcPersonality.Guideable),
-                (s_DeskSpots[4], 0f, CharAction.Sit, NpcPersonality.Cooperative),
-                (s_DeskSpots[9], 180f, CharAction.Sit, NpcPersonality.Freezer),
-                (s_DeskSpots[10], 0f, CharAction.Sit, NpcPersonality.Panicker),
-                (s_DeskSpots[13], 180f, CharAction.Sit, NpcPersonality.Cooperative),
+                (s_DeskSpots[0], s_DeskYaws[0], CharAction.Sit, NpcPersonality.Cooperative),
+                (s_DeskSpots[3], s_DeskYaws[3], CharAction.Sit, NpcPersonality.Guideable),
+                (s_DeskSpots[4], s_DeskYaws[4], CharAction.Sit, NpcPersonality.Cooperative),
+                (s_DeskSpots[7], s_DeskYaws[7], CharAction.Sit, NpcPersonality.Freezer),
+                (s_DeskSpots[8], s_DeskYaws[8], CharAction.Sit, NpcPersonality.Panicker),
+                (s_DeskSpots[11], s_DeskYaws[11], CharAction.Sit, NpcPersonality.Cooperative),
                 (new Vector3(23.6f, 0f, 2.3f), 80f, CharAction.Talk, NpcPersonality.Cooperative),
                 (new Vector3(25.0f, 0f, 2.5f), -100f, CharAction.Phone, NpcPersonality.Guideable),
                 (new Vector3(5.2f, 0f, 4.3f), 180f, CharAction.Sit, NpcPersonality.Cooperative),
@@ -1654,8 +1659,8 @@ namespace Project.EditorTools
             Cap("Reception", 4, new Vector3(6.8f, 1.65f, 0.7f), new Vector3(8f, 300f, 0f));
             Cap("Office", 1, new Vector3(8.5f, 1.7f, 5.4f), new Vector3(14f, 120f, 0f));
             Cap("Office", 2, new Vector3(21.4f, 1.7f, 0.6f), new Vector3(12f, 300f, 0f));
-            Cap("Office", 3, new Vector3(15f, 1.65f, 3.4f), new Vector3(10f, 270f, 0f));
-            Cap("Office", 4, new Vector3(11.8f, 1.3f, 2.8f), new Vector3(22f, 200f, 0f));
+            Cap("Office", 3, new Vector3(17.6f, 1.65f, 3.4f), new Vector3(10f, 270f, 0f));
+            Cap("Office", 4, new Vector3(12.8f, 1.3f, 3.0f), new Vector3(22f, 205f, 0f));
             Cap("Kitchen", 1, new Vector3(22.6f, 1.7f, 6.4f), new Vector3(14f, 135f, 0f));
             Cap("Kitchen", 2, new Vector3(29.3f, 1.7f, 6.4f), new Vector3(14f, 215f, 0f));
             Cap("Kitchen", 3, new Vector3(26.0f, 1.6f, 2.4f), new Vector3(22f, 180f, 0f));

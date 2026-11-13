@@ -72,7 +72,7 @@ namespace Project.Campaign
             Clear();
             var box = UiKit.Box(_page, "Warn", new Vector2(0.18f, 0.25f), new Vector2(0.82f, 0.72f), Vector2.zero, Vector2.zero, UiKit.Panel);
             var t = UiKit.Text(box.transform, "T", 28f, TextAlignmentOptions.Center, Color.white);
-            t.text = "⚠\n" + Loc.T("MM_WARN");
+            t.text = "<size=140%><color=#ffb347><b>!</b></color></size>\n" + Loc.T("MM_WARN");
             UiKit.Button(_page, "Ok", Loc.T("MM_OK"), new Vector2(0.4f, 0.12f), new Vector2(0.6f, 0.2f), Home, UiKit.Good);
         }
 

@@ -207,7 +207,7 @@ namespace Project.FS.Evaluation
             if (_audio != null && warningClip != null) _audio.PlayOneShot(warningClip);
             // Evaluation mode: no coaching, but safety-critical warnings still show (comfort/safety).
             if (GameSession.Mode == TrainingMode.Evaluation && sev < DecisionSeverity.Critical) return;
-            Toast("⚠ " + msg, sev >= DecisionSeverity.Error ? UiKit.Bad : UiKit.Warn, 4f);
+            Toast("! " + msg, sev >= DecisionSeverity.Error ? UiKit.Bad : UiKit.Warn, 4f);
         }
 
         void OnAlarm(AlarmSource s)
@@ -435,6 +435,9 @@ namespace Project.FS.Evaluation
             {
                 if (Application.CanStreamedLevelBeLoaded("MainMenu")) SceneManager.LoadScene("MainMenu");
             }, UiKit.PanelLight);
+            // Free the mouse for the buttons: gameplay input off (a click would otherwise re-lock the cursor).
+            UiKit.EnsureEventSystem();
+            foreach (var di in FindObjectsByType<Project.FS.XR.DesktopInput>()) di.GameplayEnabled = false;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
