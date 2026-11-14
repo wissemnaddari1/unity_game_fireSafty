@@ -26,7 +26,7 @@ namespace Project.FS.XR
         static readonly float[][] s_Poses =
         {
             /* Open       */ new[] { 4f, 4f, 4f,   4f, 4f, 3f,   4f, 4f, 3f,   4f, 4f, 3f,   4f, 4f, 3f },
-            /* Relaxed    */ new[] { 12f, 10f, 12f,   16f, 22f, 12f,   20f, 26f, 14f,   24f, 30f, 16f,   28f, 32f, 18f },
+            /* Relaxed    */ new[] { 8f, 6f, 8f,   9f, 13f, 7f,   12f, 16f, 9f,   15f, 19f, 10f,   18f, 22f, 12f },
             /* Grip       */ new[] { 26f, 28f, 34f,   62f, 76f, 48f,   66f, 80f, 50f,   68f, 82f, 52f,   70f, 84f, 54f },
             /* GripHandle */ new[] { 20f, 24f, 28f,   48f, 64f, 40f,   52f, 68f, 42f,   54f, 70f, 44f,   56f, 72f, 46f },
             /* Pinch      */ new[] { 24f, 22f, 26f,   42f, 46f, 26f,   30f, 36f, 20f,   34f, 40f, 22f,   38f, 44f, 24f },

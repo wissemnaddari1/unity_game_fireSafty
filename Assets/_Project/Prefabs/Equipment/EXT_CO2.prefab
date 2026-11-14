@@ -6173,7 +6173,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: -5863660863113557227, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
+  - {fileID: -5971521051271945714, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -6220,7 +6220,7 @@ MonoBehaviour:
   m_text: B   C
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
-  m_sharedMaterial: {fileID: -5863660863113557227, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
+  m_sharedMaterial: {fileID: -5971521051271945714, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -6354,7 +6354,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: -5960151193997603072, guid: 5b4d7c8abccba444e8258883b557397d, type: 2}
+  - {fileID: 5090955452450637687, guid: 5b4d7c8abccba444e8258883b557397d, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -6401,7 +6401,7 @@ MonoBehaviour:
   m_text: "CO2 extinguisher 2 kg\n\uFECE\uFEDB 2 \uFEE5\uFEEE\uFE91\uFEAE\uFEDC\uFEDF\uFE8D \uFEAA\uFEF4\uFEB4\uFEDB\uFE83 \uFEF2\uFEE7\uFE8E\uFE9B \uFE93\uFE84\uFED4\uFEC4\uFEE3"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 5b4d7c8abccba444e8258883b557397d, type: 2}
-  m_sharedMaterial: {fileID: -5960151193997603072, guid: 5b4d7c8abccba444e8258883b557397d, type: 2}
+  m_sharedMaterial: {fileID: 5090955452450637687, guid: 5b4d7c8abccba444e8258883b557397d, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -6535,7 +6535,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: -5863660863113557227, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
+  - {fileID: -5971521051271945714, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -6582,7 +6582,7 @@ MonoBehaviour:
   m_text: CO2
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
-  m_sharedMaterial: {fileID: -5863660863113557227, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
+  m_sharedMaterial: {fileID: -5971521051271945714, guid: 6934b1f4a1893c348bb663fb508cc5de, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []

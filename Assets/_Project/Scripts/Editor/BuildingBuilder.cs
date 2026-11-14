@@ -689,7 +689,7 @@ namespace Project.EditorTools
             K("books", new Vector3(12.0f, 1.4f, 6.6f), 180f, 0.3f, true, false, false);
             for (int k = 0; k < 4; k++)
             {
-                var box = K(k % 2 == 0 ? "cardboardBoxClosed" : "cardboardBoxOpen", new Vector3(13.4f + k * 0.55f, 0f, 6.55f), 10f * k, 0.38f);
+                var box = K(k % 2 == 0 ? "cardboardBoxClosed" : "cardboardBoxOpen", new Vector3(15.2f + k * 0.5f, 0f, 6.6f), 10f * k, 0.38f);
                 Burnable(box, "Paper", 6f, rOffice);
             }
             // Printer / copier station (multi-part) — an electrical ignition source on the office sockets circuit.
@@ -714,7 +714,7 @@ namespace Project.EditorTools
             K("pottedPlant", new Vector3(8.6f, 0f, 6.4f), 0f, 1.2f);
             K("pottedPlant", new Vector3(21.5f, 0f, 5.2f), 0f, 1.2f);
             K("lampSquareFloor", new Vector3(21.5f, 0f, 3.2f), 0f, 1.6f);
-            K("coatRack", new Vector3(18.7f, 0f, 6.7f), 180f, 1.75f);
+            K("coatRackStanding", new Vector3(18.3f, 0f, 6.5f), 180f, 1.8f);
             K("trashcan", new Vector3(17.0f, 0f, 5.9f), 0f, 0.42f);
             K("trashcan", new Vector3(18.2f, 0f, 1.1f), 0f, 0.42f);
             Whiteboard(new Vector3(17.2f, 1.5f, 6.92f), 180f);
@@ -1042,7 +1042,11 @@ namespace Project.EditorTools
         {
             var outside = s_Outside;
             // Ground: car park (asphalt) south, pavement around the building, lawn strips.
-            RoomKit.Slab(outside, "Ground_Asphalt", new Vector3(15f, -0.05f, -16f), new Vector3(70f, 0.1f, 24f), _asphalt, 4f);
+            // Base ground under everything (the separate slabs left 1 m gaps showing the sky, and the backdrop
+            // buildings stood beyond the edge of the ground, floating over the horizon).
+            RoomKit.Slab(outside, "Ground_Base", new Vector3(15f, -0.09f, 0f), new Vector3(320f, 0.1f, 320f), _grass, 4f);
+            // Car park + street: reaches the backdrop buildings and the ambulance's waiting spot.
+            RoomKit.Slab(outside, "Ground_Asphalt", new Vector3(20f, -0.05f, -31f), new Vector3(110f, 0.1f, 54f), _asphalt, 4f);
             RoomKit.Slab(outside, "Ground_Pavement", new Vector3(15f, -0.03f, -2.5f), new Vector3(40f, 0.1f, 5f), _pavement, 2f);
             RoomKit.Slab(outside, "Ground_Pavement_E", new Vector3(W + 3f, -0.03f, 8f), new Vector3(6f, 0.1f, 26f), _pavement, 2f);
             RoomKit.Slab(outside, "Ground_Pavement_W", new Vector3(-3f, -0.03f, 8f), new Vector3(6f, 0.1f, 26f), _pavement, 2f);
@@ -1786,6 +1790,11 @@ namespace Project.EditorTools
             Cap("Outside", 2, new Vector3(-8f, 2.5f, -9f), new Vector3(8f, 55f, 0f));
             Cap("Outside", 3, new Vector3(36f, 2.2f, -8f), new Vector3(6f, 300f, 0f));
             Cap("Outside", 4, new Vector3(15f, 14f, -26f), new Vector3(28f, 0f, 0f));
+            Cap("Outside", 5, new Vector3(6f, 1.7f, -9f), new Vector3(2f, 180f, 0f));    // car park -> backdrop buildings
+            Cap("Outside", 6, new Vector3(-2.5f, 1.7f, -1.5f), new Vector3(8f, 255f, 0f)); // pavement / lawn edge
+            Cap("Outside", 7, new Vector3(33f, 1.7f, -3f), new Vector3(4f, 110f, 0f));    // east side
+            Cap("OfficeDoorA", 1, new Vector3(15.6f, 1.6f, 4.6f), new Vector3(18f, -35f, 0f));
+            Cap("OfficeDoorB", 1, new Vector3(18.4f, 1.6f, 4.4f), new Vector3(14f, 25f, 0f));
         }
 
         static void RetireLegacyScenes()

@@ -23,6 +23,7 @@ namespace Project.FS.XR
         float _phase;
         Vector3 _sway;
         float _jolt;
+        float _idle = 1f;
 
         void Awake()
         {
@@ -50,7 +51,10 @@ namespace Project.FS.XR
             _sway = Vector3.Lerp(_sway, targetSway, 1f - Mathf.Exp(-10f * dt));
 
             _jolt = Mathf.MoveTowards(_jolt, 0f, dt * 4f);
-            transform.localPosition = _restPos + bob + _sway + new Vector3(0f, 0f, -_jolt * 0.03f);
+            // Empty hands hang lower (only the fingertips at the bottom of the view); they come up to hold or reach.
+            bool raised = interactor != null && (interactor.Held != null || InteractableBehaviour.Focused != null);
+            _idle = Mathf.Lerp(_idle, raised ? 0f : 1f, 1f - Mathf.Exp(-8f * dt));
+            transform.localPosition = _restPos + bob + _sway + new Vector3(0f, -0.085f * _idle, -0.03f * _idle - _jolt * 0.03f);
 
             bool holding = interactor != null && interactor.Held != null;
             // Fingers: closed on what is held (handle grip on the extinguisher, pinch on the blanket tab / pin,

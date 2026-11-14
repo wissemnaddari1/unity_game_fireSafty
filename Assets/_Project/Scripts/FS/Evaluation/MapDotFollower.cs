@@ -17,7 +17,7 @@ namespace Project.FS.Evaluation
             var body = PlayerLocator.Body;
             if (_dot == null || body == null) return;
             Vector3 p = body.position;
-            _dot.anchoredPosition = new Vector2((Mathf.Clamp(p.x, _f.min.x - 6f, _f.max.x + 6f) - _f.min.x) * _sx, (Mathf.Clamp(p.z, _f.min.z - 6f, _f.max.z + 6f) - _f.min.z) * _sz);
+            _dot.anchoredPosition = new Vector2((Mathf.Clamp(p.x, _f.min.x, _f.max.x) - _f.min.x) * _sx, (Mathf.Clamp(p.z, _f.min.z, _f.max.z) - _f.min.z) * _sz); // outside: the dot stays on the map edge
         }
     }
 }
