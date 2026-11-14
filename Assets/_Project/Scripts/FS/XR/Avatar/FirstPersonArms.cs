@@ -13,6 +13,8 @@ namespace Project.FS.XR
         [SerializeField] DesktopInput input;
         [SerializeField] Transform rightArm;
         [SerializeField] Transform leftArm;
+        [SerializeField] HandPoser rightHand;
+        [SerializeField] HandPoser leftHand;
         [SerializeField] float bobAmount = 0.012f;
         [SerializeField] float swayAmount = 0.0015f;
 
@@ -51,6 +53,18 @@ namespace Project.FS.XR
             transform.localPosition = _restPos + bob + _sway + new Vector3(0f, 0f, -_jolt * 0.03f);
 
             bool holding = interactor != null && interactor.Held != null;
+            // Fingers: closed on what is held (handle grip on the extinguisher, pinch on the blanket tab / pin,
+            // full grip on kits and cases), tighter while squeezing; open when reaching for something in range.
+            var held = interactor != null ? interactor.HeldBehaviour : null;
+            if (rightHand != null)
+            {
+                rightHand.SetPose(held == null ? (InteractableBehaviour.Focused != null ? HandPose.Open : HandPose.Relaxed)
+                    : held is Extinguisher ? HandPose.GripHandle
+                    : held is FireBlanket || held is ExtinguisherPin ? HandPose.Pinch : HandPose.Grip);
+                rightHand.Squeeze = held != null && input != null && input.UseHeld ? 1f : 0f;
+            }
+            if (leftHand != null)
+                leftHand.SetPose(held is Extinguisher ? HandPose.GripHandle : held is FireBlanket ? HandPose.Pinch : HandPose.Relaxed);
             if (rightArm != null)
             {
                 Quaternion target = holding ? _rightRest * Quaternion.Euler(-12f, -6f, 0f) : _rightRest;

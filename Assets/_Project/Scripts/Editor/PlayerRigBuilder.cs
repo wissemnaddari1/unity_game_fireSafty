@@ -100,7 +100,7 @@ namespace Project.EditorTools
             tpCamGo.SetActive(false);
 
             // First-person arms.
-            var arms = BuildFirstPersonArms(lookPivot, out Transform rightArm, out Transform leftArm, out Transform fpHandMount);
+            var arms = BuildFirstPersonArms(lookPivot, out Transform rightArm, out Transform leftArm, out Transform fpHandMount, out HandPoser rightHand, out HandPoser leftHand);
             var fpArms = arms.AddComponent<FirstPersonArms>();
             arms.SetActive(false); // CameraModeSwitcher enables it in first person
 
@@ -149,6 +149,8 @@ namespace Project.EditorTools
             EditorKit.Wire(fpArms, "input", input);
             EditorKit.Wire(fpArms, "rightArm", rightArm);
             EditorKit.Wire(fpArms, "leftArm", leftArm);
+            EditorKit.Wire(fpArms, "rightHand", rightHand);
+            EditorKit.Wire(fpArms, "leftHand", leftHand);
 
             EditorKit.Wire(facing, "controller", controller);
             EditorKit.Wire(facing, "cameraMode", switcher);
@@ -246,7 +248,7 @@ namespace Project.EditorTools
             return xr;
         }
 
-        static GameObject BuildFirstPersonArms(Transform lookPivot, out Transform rightArm, out Transform leftArm, out Transform handMount)
+        static GameObject BuildFirstPersonArms(Transform lookPivot, out Transform rightArm, out Transform leftArm, out Transform handMount, out HandPoser rightHand, out HandPoser leftHand)
         {
             var sleeve = EditorKit.Mat("Player_Sleeve", new Color(0.16f, 0.22f, 0.34f), 0.25f);
             var cuff = EditorKit.Mat("Player_Cuff", new Color(0.85f, 0.86f, 0.88f), 0.3f);
@@ -257,13 +259,13 @@ namespace Project.EditorTools
             arms.transform.SetParent(lookPivot, false);
             arms.transform.localPosition = new Vector3(0f, -0.02f, 0f);
 
-            rightArm = ArmChain(arms.transform, "R", new Vector3(0.2f, -0.24f, 0.06f), new Vector3(-6f, -10f, 0f), sleeve, cuff, skin, watch, true, out handMount);
-            leftArm = ArmChain(arms.transform, "L", new Vector3(-0.22f, -0.27f, 0.02f), new Vector3(-4f, 14f, 0f), sleeve, cuff, skin, null, false, out _);
+            rightArm = ArmChain(arms.transform, "R", new Vector3(0.2f, -0.24f, 0.06f), new Vector3(-6f, -10f, 0f), sleeve, cuff, skin, watch, true, out handMount, out rightHand);
+            leftArm = ArmChain(arms.transform, "L", new Vector3(-0.22f, -0.27f, 0.02f), new Vector3(-4f, 14f, 0f), sleeve, cuff, skin, null, false, out _, out leftHand);
             return arms;
         }
 
         static Transform ArmChain(Transform parent, string side, Vector3 pos, Vector3 euler, Material sleeve, Material cuff, Material skin,
-            Material watch, bool right, out Transform handMount)
+            Material watch, bool right, out Transform handMount, out HandPoser poser)
         {
             float sx = right ? 1f : -1f;
             var arm = EditorKit.Pivot(side + "_Arm", parent, pos, euler);
@@ -274,15 +276,95 @@ namespace Project.EditorTools
             if (watch != null)
                 EditorKit.Part(side + "_Watch", PrimitiveType.Cylinder, arm, new Vector3(0f, 0.012f, 0.35f), new Vector3(0.06f, 0.012f, 0.06f), watch, new Vector3(90f, 0f, 0f), castShadows: false);
             var hand = EditorKit.Pivot(side + "_Hand", arm, new Vector3(0f, 0f, 0.42f));
-            EditorKit.Part(side + "_Palm", PrimitiveType.Cube, hand, new Vector3(0f, 0f, 0.035f), new Vector3(0.085f, 0.03f, 0.09f), skin, castShadows: false);
-            for (int f = 0; f < 4; f++)
+            // Rigged hand (XR Hands sample model: skinned mesh, 4 joints per finger) with finger poses.
+            poser = HandModel(hand, side, right, skin);
+            if (poser == null)
             {
-                float x = (-0.03f + f * 0.02f) * sx;
-                EditorKit.Part(side + "_Finger" + f, PrimitiveType.Capsule, hand, new Vector3(x, -0.012f, 0.095f), new Vector3(0.017f, 0.028f, 0.017f), skin, new Vector3(70f, 0f, 0f), castShadows: false);
+                // Fallback when the XR Hands package models are unavailable: simple blocks.
+                EditorKit.Part(side + "_Palm", PrimitiveType.Cube, hand, new Vector3(0f, 0f, 0.035f), new Vector3(0.085f, 0.03f, 0.09f), skin, castShadows: false);
+                for (int f = 0; f < 4; f++)
+                {
+                    float x = (-0.03f + f * 0.02f) * sx;
+                    EditorKit.Part(side + "_Finger" + f, PrimitiveType.Capsule, hand, new Vector3(x, -0.012f, 0.095f), new Vector3(0.017f, 0.028f, 0.017f), skin, new Vector3(70f, 0f, 0f), castShadows: false);
+                }
+                EditorKit.Part(side + "_Thumb", PrimitiveType.Capsule, hand, new Vector3(-0.05f * sx, -0.005f, 0.05f), new Vector3(0.02f, 0.03f, 0.02f), skin, new Vector3(60f, 0f, 35f * sx), castShadows: false);
             }
-            EditorKit.Part(side + "_Thumb", PrimitiveType.Capsule, hand, new Vector3(-0.05f * sx, -0.005f, 0.05f), new Vector3(0.02f, 0.03f, 0.02f), skin, new Vector3(60f, 0f, 35f * sx), castShadows: false);
             handMount = EditorKit.Pivot(side + "_HandMount", hand, new Vector3(0f, -0.03f, 0.06f));
             return arm;
+        }
+
+        const string HandsDir = "Assets/_Project/Art/Hands";
+
+        /// <summary>The XR Hands package's hand models, copied into the project once (Samples~ is not imported).</summary>
+        static GameObject HandAsset(bool right)
+        {
+            string name = right ? "RightHand" : "LeftHand";
+            string dst = HandsDir + "/" + name + ".fbx";
+            if (!System.IO.File.Exists(dst))
+            {
+                var pkg = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.unity.xr.hands");
+                if (pkg == null) return null;
+                string src = System.IO.Path.Combine(pkg.resolvedPath, "Samples~", "HandVisualizer", "Models", name + ".fbx");
+                if (!System.IO.File.Exists(src)) return null;
+                EditorKit.EnsureFolder(HandsDir);
+                System.IO.File.Copy(src, dst);
+                AssetDatabase.ImportAsset(dst, ImportAssetOptions.ForceSynchronousImport);
+            }
+            return AssetDatabase.LoadAssetAtPath<GameObject>(dst);
+        }
+
+        static Transform FindDeep(Transform t, string name)
+        {
+            if (t.name == name) return t;
+            foreach (Transform c in t) { var r = FindDeep(c, name); if (r != null) return r; }
+            return null;
+        }
+
+        /// <summary>
+        /// Places the rigged hand on the wrist pivot: fingers along the forearm (+Z), back of the hand up, real
+        /// size (18.5 cm wrist to middle fingertip), whatever the model's own axes and scale. Adds the HandPoser.
+        /// </summary>
+        static HandPoser HandModel(Transform hand, string side, bool right, Material skin)
+        {
+            var asset = HandAsset(right);
+            if (asset == null) { Debug.LogWarning("[PlayerRig] XR Hands models not found: block hands used."); return null; }
+            var go = Object.Instantiate(asset);
+            go.name = side + "_HandModel";
+            go.transform.SetParent(hand, false);
+            string p = right ? "R_" : "L_";
+            Transform F(string n) => FindDeep(go.transform, p + n);
+            Transform wrist = F("Wrist"), midTip = F("MiddleTip"), idx = F("IndexProximal"), lit = F("LittleProximal");
+            if (wrist == null || midTip == null || idx == null || lit == null) { Object.DestroyImmediate(go); return null; }
+            Vector3 fwd = midTip.position - wrist.position;
+            float len = fwd.magnitude;
+            fwd /= len;
+            Vector3 across = (lit.position - idx.position).normalized;               // index -> little finger
+            Vector3 up = Vector3.Cross(fwd, across).normalized * (right ? 1f : -1f); // back of the hand
+            go.transform.rotation = Quaternion.LookRotation(hand.forward, hand.up) * Quaternion.Inverse(Quaternion.LookRotation(fwd, up)) * go.transform.rotation;
+            go.transform.localScale *= 0.185f / len;
+            go.transform.position += hand.position - wrist.position;
+            foreach (var smr in go.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                smr.sharedMaterial = skin;
+                smr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                smr.updateWhenOffscreen = true; // always in view, right in front of the camera
+            }
+            foreach (var mr in go.GetComponentsInChildren<MeshRenderer>()) mr.sharedMaterial = skin;
+            Transform[] J(string finger, params string[] parts)
+            {
+                var a = new Transform[parts.Length];
+                for (int i = 0; i < parts.Length; i++) a[i] = F(finger + parts[i]);
+                return a;
+            }
+            var poser = go.AddComponent<HandPoser>();
+            poser.Configure(hand, right,
+                J("Thumb", "Metacarpal", "Proximal", "Distal"),
+                J("Index", "Proximal", "Intermediate", "Distal"),
+                J("Middle", "Proximal", "Intermediate", "Distal"),
+                J("Ring", "Proximal", "Intermediate", "Distal"),
+                J("Little", "Proximal", "Intermediate", "Distal"));
+            EditorUtility.SetDirty(poser);
+            return poser;
         }
 
         static AvatarParts BuildHumanoidAvatar(Transform parent, out bool ok)
