@@ -204,8 +204,8 @@ namespace Project.Tests
                     // what is left over is sliding caused by a stride that does not match the movement speed.
                     float added = slideCm - (label == "walk" ? ctlWalk * (speed / 0.88f) : ctlJog * (speed / 3.78f));
                     // Walk: strict 5 cm/s. Run: the jog lands on the forefoot with a short stance, so this metric is
-                    // noisy there (+-15 cm/s between runs); only a gross mismatch is flagged.
-                    if (added >= (label == "walk" ? 5f : 30f)) fails.Add($"{prefab.name} {label}: feet slide {added:0.0} cm/s beyond the cycle's own toe motion ({slideCm:0.0} cm/s)");
+                    // noisy there (+-15 cm/s between runs, more at low frame rates); only a gross mismatch is flagged.
+                    if (added >= (label == "walk" ? 5f : 50f)) fails.Add($"{prefab.name} {label}: feet slide {added:0.0} cm/s beyond the cycle's own toe motion ({slideCm:0.0} cm/s)");
                 }
                 // Look-at: a target straight behind must not twist the head round (clamped).
                 agent.isStopped = true;

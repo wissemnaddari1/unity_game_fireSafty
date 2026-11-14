@@ -1038,6 +1038,100 @@ namespace Project.EditorTools
 
         // ================================================================== outside
 
+        /// <summary>
+        /// The surrounding city: a street grid of blocks around the site (three Quaternius building models, varied
+        /// in height, footprint and rotation), asphalt streets between the blocks, parked cars and trees on the
+        /// nearest streets. The site itself (building, car park, assembly point, ambulance route) stays clear.
+        /// Deterministic (no Random): the same city on every build.
+        /// </summary>
+        static void City(Transform outside)
+        {
+            var city = Child(outside, "City");
+            string[] models = { "Building_Large_2", "Building_Medium_2_001", "Building_Small_1" };
+            float[] baseHeight = { 24f, 17f, 12f };
+            const float Pitch = 27f;
+            // Site rectangle kept free of buildings (x, z in metres).
+            const float SiteMinX = -31f, SiteMaxX = 80f, SiteMinZ = -36f, SiteMaxZ = 44f;
+            int n = 0, k = 0;
+            for (int ix = -5; ix <= 5; ix++)
+                for (int iz = -5; iz <= 5; iz++)
+                {
+                    float x = 22f + ix * Pitch, z = 2f + iz * Pitch;
+                    k++;
+                    if (x > SiteMinX && x < SiteMaxX && z > SiteMinZ && z < SiteMaxZ) continue;
+                    int h = (ix * 73856093) ^ (iz * 19349663) ^ (k * 83492791);
+                    h = Mathf.Abs(h);
+                    int m = h % 3;
+                    float height = baseHeight[m] * (0.8f + (h / 7 % 9) * 0.07f);          // +-25 %
+                    // Taller towards the outside: a skyline rather than a wall.
+                    float ring = Mathf.Max(Mathf.Abs(ix), Mathf.Abs(iz));
+                    if (ring >= 4 && m == 0) height *= 1.35f;
+                    float yaw = 0f;
+                    var pos = new Vector3(x + ((h / 11 % 5) - 2) * 0.8f, 0f, z + ((h / 13 % 5) - 2) * 0.8f);
+                    // Colliders only on the first ring (reachable on foot); the rest is backdrop.
+                    var b = RoomKit.Prop(city, RoomKit.QuaterniusPath("DowntownCityMegaKit", models[m]), pos, yaw, height, false, false, ring <= 3);
+                    if (b == null) continue;
+                    // Turn the detailed facade (windows, doors: the side with the most geometry) toward the site;
+                    // the models have blank party walls on the other sides.
+                    Vector3 front = FacadeDirection(b);
+                    Vector3 want = new Vector3(22f, 0f, 2f) - pos; want.y = 0f;
+                    want = Mathf.Abs(want.x) > Mathf.Abs(want.z) ? new Vector3(Mathf.Sign(want.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(want.z));
+                    b.transform.RotateAround(RoomKit.Bounds(b).center, Vector3.up, Vector3.SignedAngle(front, want, Vector3.up));
+                    // Keep every footprint inside its block (streets stay open).
+                    var bb = RoomKit.Bounds(b);
+                    float foot = Mathf.Max(bb.size.x, bb.size.z);
+                    if (foot > Pitch - 8f) b.transform.localScale *= (Pitch - 8f) / foot;
+                    n++;
+                }
+            // Streets: asphalt strips on the grid lines between the blocks (visual only).
+            for (int g = -6; g <= 5; g++)
+            {
+                float c = g * Pitch + Pitch * 0.5f;
+                RoomKit.Slab(city, "Street_NS", new Vector3(22f + c, -0.035f, 2f), new Vector3(8f, 0.01f, 12f * Pitch), _asphalt, 4f, false, false);
+                RoomKit.Slab(city, "Street_EW", new Vector3(22f, -0.034f, 2f + c), new Vector3(12f * Pitch, 0.01f, 8f), _asphalt, 4f, false, false);
+            }
+            // Life on the nearest streets: parked cars and trees.
+            string[] cars = { "NormalCar1", "SUV", "NormalCar2", "Taxi", "SportsCar", "SportsCar2", "Cop" };
+            Vector3[] carSpots =
+            {
+                new Vector3(-36f, 0f, -20f), new Vector3(-36f, 0f, 6f), new Vector3(-36f, 0f, 30f), new Vector3(84f, 0f, 0f), new Vector3(84f, 0f, 26f),
+                new Vector3(-10f, 0f, 48f), new Vector3(20f, 0f, 48f), new Vector3(52f, 0f, 48f), new Vector3(-12f, 0f, -40f), new Vector3(40f, 0f, -40f), new Vector3(66f, 0f, -40f),
+            };
+            for (int c = 0; c < carSpots.Length; c++)
+                RoomKit.Prop(city, RoomKit.QuaterniusPath("Cars", cars[c % cars.Length]), carSpots[c], Mathf.Abs(carSpots[c].x) > 30f && Mathf.Abs(carSpots[c].z) < 36f ? 0f : 90f, 4.4f, true, false, false);
+            string[] trees = { "CommonTree_1", "CommonTree_2", "CommonTree_3", "CommonTree_4", "CommonTree_5" };
+            for (int t = 0; t < 22; t++)
+            {
+                float a = t / 22f * Mathf.PI * 2f;
+                var tp = new Vector3(24f + Mathf.Cos(a) * (60f + (t % 3) * 5f), 0f, 4f + Mathf.Sin(a) * (46f + (t % 4) * 4f));
+                RoomKit.Prop(city, RoomKit.QuaterniusPath("StylizedNatureMegaKit", trees[t % trees.Length]), tp, t * 51f, 6f + (t % 4), false, false, false);
+            }
+            Debug.Log("[Building] city: " + n + " buildings around the site.");
+        }
+
+        /// <summary>World direction (one of +-X, +-Z) of the side of a building with the most triangles.</summary>
+        static Vector3 FacadeDirection(GameObject building)
+        {
+            var tally = new float[4];
+            Vector3[] dirs = { Vector3.forward, Vector3.right, Vector3.back, Vector3.left };
+            foreach (var mf in building.GetComponentsInChildren<MeshFilter>())
+            {
+                var m = mf.sharedMesh;
+                if (m == null) continue;
+                var ns = m.normals;
+                var tr = m.triangles;
+                for (int t = 0; t < tr.Length; t += 3)
+                {
+                    Vector3 nrm = mf.transform.TransformDirection(ns[tr[t]]);
+                    if (Mathf.Abs(nrm.y) > 0.5f) continue;
+                    for (int d = 0; d < 4; d++) if (Vector3.Dot(nrm, dirs[d]) > 0.8f) tally[d] += 1f;
+                }
+            }
+            int best = 0;
+            for (int d = 1; d < 4; d++) if (tally[d] > tally[best]) best = d;
+            return dirs[best];
+        }
+
         static void Outside()
         {
             var outside = s_Outside;
@@ -1107,11 +1201,7 @@ namespace Project.EditorTools
             RoomKit.Slab(outside, "AssemblyMarkingInner", new Vector3(6f, 0.006f, -16f), new Vector3(9.6f, 0.008f, 6.6f), _asphalt, 4f, false, false);
             TextKit.Label(outside, "AssemblyGroundText", "POINT DE RASSEMBLEMENT", new Vector3(6f, 0.012f, -12.9f), new Vector3(90f, 180f, 0f), 0.35f, Color.white, 9f, 0.6f);
 
-            // Distant city backdrop (Quaternius buildings) for windows and outdoor views.
-            RoomKit.Prop(outside, RoomKit.QuaterniusPath("DowntownCityMegaKit", "Building_Large_2"), new Vector3(-30f, 0f, -30f), 30f, 22f);
-            RoomKit.Prop(outside, RoomKit.QuaterniusPath("DowntownCityMegaKit", "Building_Medium_2_001"), new Vector3(10f, 0f, -42f), 0f, 16f);
-            RoomKit.Prop(outside, RoomKit.QuaterniusPath("DowntownCityMegaKit", "Building_Small_1"), new Vector3(45f, 0f, -36f), -20f, 12f);
-            RoomKit.Prop(outside, RoomKit.QuaterniusPath("DowntownCityMegaKit", "Building_Large_2"), new Vector3(60f, 0f, 20f), -90f, 20f);
+            City(outside);
         }
 
         static void LampPost(Transform parent, Vector3 pos)
@@ -1793,6 +1883,9 @@ namespace Project.EditorTools
             Cap("Outside", 5, new Vector3(6f, 1.7f, -9f), new Vector3(2f, 180f, 0f));    // car park -> backdrop buildings
             Cap("Outside", 6, new Vector3(-2.5f, 1.7f, -1.5f), new Vector3(8f, 255f, 0f)); // pavement / lawn edge
             Cap("Outside", 7, new Vector3(33f, 1.7f, -3f), new Vector3(4f, 110f, 0f));    // east side
+            Cap("City", 1, new Vector3(15f, 60f, -70f), new Vector3(38f, 0f, 0f));        // aerial
+            Cap("City", 2, new Vector3(6f, 1.7f, -20f), new Vector3(0f, 90f, 0f));      // from the assembly point, east
+            Cap("City", 3, new Vector3(6f, 1.7f, -20f), new Vector3(0f, 270f, 0f));     // west
             Cap("OfficeDoorA", 1, new Vector3(15.6f, 1.6f, 4.6f), new Vector3(18f, -35f, 0f));
             Cap("OfficeDoorB", 1, new Vector3(18.4f, 1.6f, 4.4f), new Vector3(14f, 25f, 0f));
         }
