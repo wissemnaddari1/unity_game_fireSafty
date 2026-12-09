@@ -48,5 +48,52 @@ namespace Project.Tests
             Assert.AreEqual(8, CountShowMe(), "Demo Mode must list the 8 task segments");
             yield return ScenarioPlayTests.Shot("Menu_Demo");
         }
+
+        [UnityTest]
+        public IEnumerator MainMenu_PlatformButton_AppliesAtOnce()
+        {
+            Loc.Current = Lang.FR;
+            int saved = PlayerPrefs.GetInt(Project.FS.XR.HeadsetDetector.PrefKey, 0);
+            Project.FS.XR.HeadsetDetector.MenuChoice = null;
+            try
+            {
+                SceneManager.LoadScene("MainMenu");
+                yield return null;
+                yield return null;
+                Find("Ok").onClick.Invoke();
+                yield return null;
+
+                // Auto → PC: the menu reloads, straight to the home page (no second warning).
+                Find("Plateforme").onClick.Invoke();
+                yield return null;
+                yield return null;
+                Assert.IsNull(Find("Ok"), "the reload must skip the safety warning");
+                var platform = Find("Plateforme");
+                Assert.IsNotNull(platform, "home page after the reload");
+                StringAssert.Contains("PC", platform.name);
+                Assert.IsNull(GameObject.Find("PlayerRig"), "PC keeps the flat menu");
+
+                // PC → VR: the reloaded menu stands the player rig in front of the wall at once.
+                platform.onClick.Invoke();
+                yield return null;
+                yield return null;
+                platform = Find("Plateforme");
+                Assert.IsNotNull(platform);
+                StringAssert.Contains("VR", platform.name);
+                Assert.IsNotNull(GameObject.Find("PlayerRig"), "VR must spawn the rig without a restart");
+
+                // VR → Auto: back to the flat menu (no headset in batch mode).
+                platform.onClick.Invoke();
+                yield return null;
+                yield return null;
+                StringAssert.Contains("Auto", Find("Plateforme").name);
+                Assert.IsNull(GameObject.Find("PlayerRig"));
+            }
+            finally
+            {
+                PlayerPrefs.SetInt(Project.FS.XR.HeadsetDetector.PrefKey, saved);
+                PlayerPrefs.Save();
+            }
+        }
     }
 }

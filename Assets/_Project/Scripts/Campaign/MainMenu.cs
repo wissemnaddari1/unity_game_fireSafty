@@ -54,8 +54,14 @@ namespace Project.Campaign
                 es.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
             }
             _root = (RectTransform)canvas.transform;
-            Warning();
+            if (s_SkipWarning) { s_SkipWarning = false; Home(); }
+            else Warning();
         }
+
+        static bool s_SkipWarning;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { s_SkipWarning = false; }
 
         void Clear()
         {
@@ -103,7 +109,9 @@ namespace Project.Campaign
                 var c = Project.FS.XR.HeadsetDetector.MenuChoice;
                 Project.FS.XR.HeadsetDetector.MenuChoice = c == null ? Project.FS.XR.StartupPlatform.Desktop
                     : c == Project.FS.XR.StartupPlatform.Desktop ? Project.FS.XR.StartupPlatform.VR : (Project.FS.XR.StartupPlatform?)null;
-                Home();
+                // The rig (VR or flat menu camera) is chosen when the scene loads: reload so the choice shows at once.
+                s_SkipWarning = true;
+                SceneManager.LoadScene(gameObject.scene.buildIndex);
             });
             Row(Loc.T("MM_DEMO"), Demo, new Color(1f, 0.7f, 0.25f));
             Row(Loc.T("MM_QUIT"), Application.Quit, UiKit.PanelLight);
