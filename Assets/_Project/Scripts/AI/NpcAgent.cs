@@ -171,6 +171,7 @@ namespace Project.AI
             var dir = BuildingDirectory.Instance;
             IsOutside = dir != null && dir.IsOutside(transform.position);
             UpdateSmoke(dt);
+            UpdateHeat(dt);
 
             switch (State)
             {
@@ -400,6 +401,29 @@ namespace Project.AI
             _agent.speed = d > 4f ? walkSpeed * 1.6f : walkSpeed;
             _agent.stoppingDistance = 1.2f;
             GoTo(target, 1.0f);
+        }
+
+        readonly int[] _heatNodes = new int[16];
+        public float Burn { get; private set; }
+
+        /// <summary>Heat (same model as the player): anybody near the flames gets away; enough of it incapacitates.</summary>
+        void UpdateHeat(float dt)
+        {
+            if (State == NpcState.Incapacitated || personality == NpcPersonality.Victim) return;
+            float rate = HeatModel.RateAt(FireSystem.Instance, transform.position, _heatNodes);
+            if (rate <= 0f) return;
+            Burn += rate * dt;
+            if (Burn >= 100f)
+            {
+                DecisionLog.Shared.Add("NPC_BURNED", displayName + " was caught by the fire", DecisionSeverity.Critical, "Evacuation");
+                Enter(NpcState.Incapacitated);
+                return;
+            }
+            if (State == NpcState.Working || State == NpcState.Alerted || State == NpcState.Waiting || State == NpcState.Frozen)
+            {
+                DecisionLog.Shared.Add("NPC_FLEES_HEAT", displayName, DecisionSeverity.Info, "Evacuation");
+                Enter(NpcState.Evacuating);
+            }
         }
 
         void UpdateSmoke(float dt)

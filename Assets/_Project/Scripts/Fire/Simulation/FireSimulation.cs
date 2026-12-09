@@ -28,7 +28,10 @@ namespace Project.Fire
         public float SmokeVentRate = 0.5f;        // m3/s per m of layer below door head per m of door width
         public float SmokeLeak = 0.002f;          // 1/s
         public float DensityScale = 2.5f;
-        public float KnockdownPerKg = 0.9f;
+        // Per kg of agent on a small fire. Was 0.9: at a real extinguisher flow (0.15 kg/s) that removed less than
+        // paper regrows, so no technique could put a bin fire out. Now a jet held on the base wins in a few seconds;
+        // aimed high (quality 0.25) it still loses to the regrowth.
+        public float KnockdownPerKg = 3.5f;
         public float TempDropPerKg = 500f;
         public float ReigniteDelay = 4f;
         public float ArcHeating = 30f;            // deg C / s on extinguished electrical nodes while powered

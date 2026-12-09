@@ -63,6 +63,14 @@ namespace Project.FS.XR
             ApplyLook();
         }
 
+        /// <summary>Look direction (yaw, pitch down positive): scripted aiming, tests, demo.</summary>
+        public void SetLook(float yaw, float pitch)
+        {
+            _yaw = yaw;
+            _pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
+            ApplyLook();
+        }
+
         /// <summary>Teleport safely (CharacterController must be disabled to move).</summary>
         public void Warp(Vector3 position, float yaw)
         {

@@ -41,6 +41,7 @@ namespace Project.Fire
         void Awake()
         {
             Instance = this;
+            if (GetComponent<PlayerHealth>() == null) gameObject.AddComponent<PlayerHealth>();
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Exponential;
             RenderSettings.fogColor = fogColor;

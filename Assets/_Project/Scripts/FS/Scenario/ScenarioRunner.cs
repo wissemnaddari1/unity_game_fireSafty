@@ -33,6 +33,11 @@ namespace Project.FS.Scenario
         public string FailReason { get; private set; }
         public int StepCount => Current != null ? Current.steps.Length : 0;
         public bool IsDone(int i) => _done != null && i >= 0 && i < _done.Length && _done[i];
+        /// <summary>Step closed without being done (became impossible, e.g. the fire burnt itself out).</summary>
+        public bool IsMissed(int i) => _missed != null && i >= 0 && i < _missed.Length && _missed[i];
+        public int StepTimeouts { get; private set; }
+        /// <summary>Seconds spent on the current objective.</summary>
+        public float StepElapsed => Elapsed - _stepStart;
         public float DoneAt(int i) => _doneAt != null && i >= 0 && i < _doneAt.Length ? _doneAt[i] : -1f;
         public int OrderViolations { get; private set; }
         public int HazardWarnings { get; private set; }
@@ -46,8 +51,8 @@ namespace Project.FS.Scenario
             get
             {
                 if (_done == null) return -1;
-                for (int i = 0; i < _done.Length; i++) if (!_done[i] && !Current.steps[i].optional) return i;
-                for (int i = 0; i < _done.Length; i++) if (!_done[i]) return i;
+                for (int i = 0; i < _done.Length; i++) if (!_done[i] && !_missed[i] && !Current.steps[i].optional) return i;
+                for (int i = 0; i < _done.Length; i++) if (!_done[i] && !_missed[i]) return i;
                 return -1;
             }
         }
@@ -58,7 +63,9 @@ namespace Project.FS.Scenario
         /// <summary>(code, message, severity) rule/hazard violations for the cue system.</summary>
         public event Action<string, string, DecisionSeverity> Violation;
 
-        bool[] _done;
+        bool[] _done, _missed, _early, _late;
+        int _timedStep = -2;
+        float _stepStart;
         float[] _doneAt;
         float[] _outSince;
         bool[] _fired;
@@ -108,6 +115,8 @@ namespace Project.FS.Scenario
             _codes.Clear();
             int n = def.steps.Length;
             _done = new bool[n];
+            _missed = new bool[n]; _early = new bool[n]; _late = new bool[n];
+            _timedStep = -2; _stepStart = 0f; StepTimeouts = 0;
             _doneAt = new float[n];
             _outSince = new float[n];
             for (int i = 0; i < n; i++) { _doneAt[i] = -1f; _outSince[i] = -1f; }
@@ -182,6 +191,9 @@ namespace Project.FS.Scenario
                 bool everyone = true;
                 foreach (var a in EvacuationRegistry.All)
                     if (a.Personality != NpcPersonality.Victim && a.State != NpcState.AtAssembly) everyone = false;
+                foreach (var a in EvacuationRegistry.All)
+                    if (a.Personality != NpcPersonality.Victim && a.State == NpcState.Incapacitated)
+                        DecisionLog.Shared.Add("NPC_CASUALTY", a.DisplayName + " was caught by the fire", DecisionSeverity.Critical, "Evacuation");
                 if (!everyone) DecisionLog.Shared.Add("HEADCOUNT_MISSING", missing, DecisionSeverity.Error, "Evacuation");
                 else DecisionLog.Shared.Add("HEADCOUNT_OK", EvacuationRegistry.CountAtAssembly() + " / " + EvacuationRegistry.Total, DecisionSeverity.Good, "Evacuation");
             }
@@ -251,22 +263,43 @@ namespace Project.FS.Scenario
             Evacuation();
             Hazards();
 
-            var sensor = PlayerSmokeSensor.Instance;
-            if (sensor != null && sensor.Health01 <= 0.01f) Fail("Overcome by smoke");
+            var hp = PlayerHealth.Instance;
+            if (hp != null && hp.IsDead) Fail(hp.Cause == DeathCause.Flames ? "Killed by the flames" : "Overcome by smoke");
             if (Current.timeLimit > 0f && t > Current.timeLimit) Fail("Time limit exceeded");
         }
 
+        /// <summary>
+        /// Strict step sequence. Only the current objective (the first mandatory step still open) can complete,
+        /// and only through its own condition; optional steps can complete at any time. A later mandatory step
+        /// whose condition is met early is an order error and completes nothing. Exceeding a step's time is an
+        /// error ("too slow") and never advances it. A step that has become impossible (the fire burnt itself
+        /// out) is closed as missed: not done, not scored, and the sequence moves on.
+        /// </summary>
         void EvaluateSteps(float dt)
         {
-            bool allMandatory = true;
+            int cur = CurrentStep;
+            if (cur >= 0 && Current.steps[cur].optional) cur = -1; // only optional steps left
+            if (cur != _timedStep) { _timedStep = cur; _stepStart = Elapsed; }
             for (int i = 0; i < _done.Length; i++)
             {
-                if (_done[i]) continue;
+                if (_done[i] || _missed[i]) continue;
                 var s = Current.steps[i];
-                if (Evaluate(s, i, dt)) CompleteStep(i);
-                else if (!s.optional) allMandatory = false;
+                bool met = Evaluate(s, i, dt);
+                if (_missed[i] || !met) continue;
+                if (i == cur || s.optional) { CompleteStep(i); if (i == cur) break; }
+                else if (!_early[i])
+                {
+                    _early[i] = true;
+                    Violate("ORDER_VIOLATION", "\"" + s.titleEN + "\" done before \"" + (cur >= 0 ? Current.steps[cur].titleEN : "?") + "\"", DecisionSeverity.Error);
+                }
             }
-            if (allMandatory) Complete();
+            if (cur < 0) { Complete(); return; }
+            if (!_late[cur] && Current.steps[cur].expectedSeconds > 0f && Elapsed - _stepStart > Current.steps[cur].expectedSeconds)
+            {
+                _late[cur] = true;
+                StepTimeouts++;
+                Violate("STEP_TOO_SLOW", "\"" + Current.steps[cur].titleEN + "\" not done after " + Mathf.RoundToInt(Current.steps[cur].expectedSeconds) + " s", DecisionSeverity.Error);
+            }
         }
 
         void CompleteStep(int i)
@@ -274,17 +307,14 @@ namespace Project.FS.Scenario
             var s = Current.steps[i];
             _done[i] = true;
             _doneAt[i] = Elapsed;
-            // Action-order control: a mandatory step with a lower order still open = order error.
-            for (int k = 0; k < _done.Length; k++)
-            {
-                var o = Current.steps[k];
-                if (_done[k] || o.optional || o.order >= s.order) continue;
-                if (_outSince[k] >= 0f) continue; // condition already met, only confirming stability (fire stays out)
-                Violate("ORDER_VIOLATION", "\"" + s.titleEN + "\" before \"" + o.titleEN + "\"", DecisionSeverity.Warning);
-                break;
-            }
             DecisionLog.Shared.Add("STEP_DONE", s.id + " " + s.titleEN, DecisionSeverity.Good, "Scenario");
             StepCompleted?.Invoke(i);
+        }
+
+        void MissStep(int i, string code, string why)
+        {
+            _missed[i] = true;
+            Violate(code, "\"" + Current.steps[i].titleEN + "\": " + why, DecisionSeverity.Error);
         }
 
         bool Evaluate(StepDefinition s, int i, float dt)
@@ -294,7 +324,8 @@ namespace Project.FS.Scenario
             var body = PlayerLocator.Body;
             switch (s.condition)
             {
-                case StepCondition.AlarmRaised: return AlarmSystem.Instance != null && AlarmSystem.Instance.IsRaised;
+                // The trainee must raise it: a detector going off by itself does not complete the step.
+                case StepCondition.AlarmRaised: return _codes.Contains(EquipCodes.CallPoint);
                 case StepCondition.CallPointUsed: return _codes.Contains(EquipCodes.CallPoint);
                 case StepCondition.PowerCut:
                     var ps = PowerSystem.Instance;
@@ -306,10 +337,14 @@ namespace Project.FS.Scenario
                 case StepCondition.FuelOut:
                     if (fs == null || !_fuels.TryGetValue(s.target, out var fuel) || fuel.FirstNode < 0) return false;
                     if (!FuelEverLit(fs, fuel)) return false;
-                    return Stable(i, !Burning(fs, fuel), 5f);
+                    if (Burning(fs, fuel)) { _outSince[i] = -1f; return false; }
+                    if (!PutOut(fs, fuel)) { if (Stable(i, true, 5f)) MissStep(i, "FIRE_BURNED_OUT", "the fire burnt itself out, nobody put it out"); return false; }
+                    return Stable(i, true, 5f);
                 case StepCondition.AllFiresOut:
                     if (fs == null || fs.Sim.Stats.NodesIgnited == 0) return false;
-                    return Stable(i, fs.Sim.BurningCount == 0, 5f);
+                    if (fs.Sim.BurningCount > 0) { _outSince[i] = -1f; return false; }
+                    if (!_codes.Contains(EquipCodes.Discharge) && !_codes.Contains(EquipCodes.BlanketApplied)) { if (Stable(i, true, 5f)) MissStep(i, "FIRE_BURNED_OUT", "the fires burnt themselves out, nobody put them out"); return false; }
+                    return Stable(i, true, 5f);
                 case StepCondition.DoorChecked:
                     return string.IsNullOrEmpty(s.target) ? _codes.Contains(EquipCodes.DoorChecked) : _codes.Contains(EquipCodes.DoorChecked + ":" + s.target);
                 case StepCondition.DoorKeptClosed:
@@ -321,7 +356,8 @@ namespace Project.FS.Scenario
                 case StepCondition.PlayerOutside: return body != null && dir != null && dir.IsOutside(body.position);
                 case StepCondition.PlayerAtAssembly: return body != null && AssemblyPoint.Instance != null && AssemblyPoint.Instance.Contains(body.position);
                 case StepCondition.HeadcountComplete:
-                    foreach (var a in EvacuationRegistry.All) if (a.Personality != NpcPersonality.Victim && a.State != NpcState.AtAssembly) return false;
+                    // Casualties (burnt, incapacitated) cannot come: they are reported, they do not block the count.
+                    foreach (var a in EvacuationRegistry.All) if (a.Personality != NpcPersonality.Victim && a.State != NpcState.AtAssembly && a.State != NpcState.Incapacitated) return false;
                     return EvacuationRegistry.Total > 0;
                 case StepCondition.ExtinguisherTaken:
                     return string.IsNullOrEmpty(s.target) ? HasCodePrefix("EQUIP_EXT_") : _codes.Contains("EQUIP_EXT_" + s.target.ToUpperInvariant());
@@ -348,6 +384,13 @@ namespace Project.FS.Scenario
         static bool Burning(FireSystem fs, FuelObject f)
         {
             for (int k = 0; k < f.NodeCount; k++) if (fs.Sim.State(f.FirstNode + k) == NodeState.Burning) return true;
+            return false;
+        }
+
+        /// <summary>At least one node of the fuel was extinguished with an agent (not simply burnt out).</summary>
+        static bool PutOut(FireSystem fs, FuelObject f)
+        {
+            for (int k = 0; k < f.NodeCount; k++) if (fs.Sim.State(f.FirstNode + k) == NodeState.Extinguished) return true;
             return false;
         }
 

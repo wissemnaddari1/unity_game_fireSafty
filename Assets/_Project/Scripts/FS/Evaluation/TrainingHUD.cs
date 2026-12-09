@@ -66,6 +66,7 @@ namespace Project.FS.Evaluation
 
         void Start()
         {
+            if (GetComponent<HealthHUD>() == null) gameObject.AddComponent<HealthHUD>();
             _runner = ScenarioRunner.Instance;
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.spatialBlend = 0f;
@@ -319,9 +320,7 @@ namespace Project.FS.Evaluation
                 else { _objTitle.text = ""; _objText.text = ""; Highlight(null); }
             }
             // Timers: total + current step (expected time shown in Guided mode).
-            float stepStart = 0f;
-            for (int i = 0; i < _runner.StepCount; i++) if (_runner.IsDone(i)) stepStart = Mathf.Max(stepStart, _runner.DoneAt(i));
-            float onStep = Mathf.Max(0f, _runner.Elapsed - stepStart);
+            float onStep = Mathf.Max(0f, _runner.StepElapsed);
             _sb.Clear();
             _sb.Append(Loc.T("HUD_TIME")).Append("  ").Append(Clock(_runner.Elapsed)).Append('\n').Append("<size=75%>").Append(Loc.T("HUD_STEP")).Append("  ").Append(Clock(onStep));
             if (guided && cur >= 0) _sb.Append(" / ").Append(Clock(def.steps[cur].expectedSeconds));
