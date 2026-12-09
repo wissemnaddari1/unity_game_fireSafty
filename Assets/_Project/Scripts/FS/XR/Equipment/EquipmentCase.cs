@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Project.FS.XR
 {
     /// <summary>First-aid kit / AED cabinet style container: grab it; secondary (Q / other hand) opens the lid.</summary>
-    public sealed class EquipmentCase : InteractableBehaviour, ISecondaryAction
+    public sealed class EquipmentCase : InteractableBehaviour, ISecondaryAction, ILidOwner
     {
         [SerializeField] Transform lid;
         [SerializeField] Vector3 openEuler = new Vector3(-110f, 0f, 0f);
@@ -14,6 +14,8 @@ namespace Project.FS.XR
         float _t;
 
         public bool IsOpen { get; private set; }
+        public Transform Lid => lid;
+        public GameObject Contents => contents;
         public string SecondaryLabel => IsOpen ? "Close" : "Open";
 
         public void Secondary(IInteractor interactor)

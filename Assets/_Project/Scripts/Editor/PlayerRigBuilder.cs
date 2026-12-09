@@ -347,6 +347,8 @@ namespace Project.EditorTools
             BuildHandPoses();
             BuildVRHands(xr, origin);
             xr.AddComponent<VRRigSetup>();
+            xr.AddComponent<VRActionRouter>();
+            origin.gameObject.AddComponent<VRBeltSockets>();
         }
 
         // ------------------------------------------------------------------ V2: VR hands
@@ -367,7 +369,9 @@ namespace Project.EditorTools
             Pose("Extinguisher",      0.60f, 0.85f, 0.92f, 0.92f, 0.92f, new Vector3(0.028f, -0.005f, 0f), Vector3.zero, 0.10f);
             Pose("Hose",              0.55f, 0.45f, 0.88f, 0.92f, 0.92f, new Vector3(0.022f, -0.035f, -0.03f), new Vector3(-12f, 0f, 0f), 0.45f);
             Pose("PinRing",           0.62f, 0.62f, 0.85f, 0.88f, 0.88f, new Vector3(0.02f, -0.015f, -0.045f), Vector3.zero, 0.05f);
-            Pose("BlanketCorner",     0.58f, 0.70f, 0.78f, 0.82f, 0.82f, new Vector3(0.03f, -0.01f, -0.02f), Vector3.zero, 0.10f);
+            // Corners of the top edge (x = +-0.6 m of the 1.2 m blanket, grip frame 6 cm under the edge): right hand on the
+            // right corner, left hand (mirror) on the left one, whatever the order they grab it.
+            Pose("BlanketCorner",     0.58f, 0.70f, 0.78f, 0.82f, 0.82f, new Vector3(0.6f, 0.04f, 0.1f), Vector3.zero, 0.10f);
             Pose("Case",              0.62f, 0.90f, 0.95f, 0.95f, 0.95f, new Vector3(0.028f, -0.01f, 0f), Vector3.zero, 0.05f);
             Pose("AED",               0.62f, 0.90f, 0.95f, 0.95f, 0.95f, new Vector3(0.028f, -0.01f, 0f), Vector3.zero, 0.05f);
             Pose("Phone",             0.45f, 0.50f, 0.65f, 0.75f, 0.80f, new Vector3(0.025f, 0f, -0.01f), Vector3.zero, 0.05f);
@@ -465,7 +469,7 @@ namespace Project.EditorTools
                 var rb = handGo.AddComponent<Rigidbody>();
                 rb.isKinematic = true; rb.useGravity = false;
                 var palm = handGo.AddComponent<SphereCollider>();
-                palm.radius = 0.04f; palm.center = new Vector3(right ? -0.01f : 0.01f, 0f, 0.01f);
+                palm.radius = 0.05f; // > sweep radius 0.04: touching / punching a control overlaps it palm.center = new Vector3(right ? -0.01f : 0.01f, 0f, 0.01f);
                 palm.isTrigger = true; // touch volume; walls stop the hand by its sweep, it never shoves props it releases
 
                 // Wrist pivot: fingers along +Z (controller forward), back of the hand toward +X (right) / -X (left).
@@ -473,7 +477,8 @@ namespace Project.EditorTools
                 var poser = HandModel(wrist, s, right, skin);
                 EditorKit.Part(s + "_ForearmSkin", PrimitiveType.Capsule, wrist, new Vector3(0f, -0.004f, -0.085f), new Vector3(0.056f, 0.085f, 0.048f), skin, new Vector3(90f, 0f, 0f), castShadows: false);
                 EditorKit.Part(s + "_SleeveCuff", PrimitiveType.Cylinder, wrist, new Vector3(0f, -0.004f, -0.165f), new Vector3(0.082f, 0.012f, 0.074f), cuff, new Vector3(90f, 0f, 0f), castShadows: false);
-                EditorKit.Part(s + "_Sleeve", PrimitiveType.Cylinder, wrist, new Vector3(0f, -0.004f, -0.235f), new Vector3(0.09f, 0.06f, 0.082f), sleeve, new Vector3(90f, 0f, 0f), castShadows: false);
+                // Sleeve: rounded, running back toward the elbow so its end stays out of view (a short tube read as a stump).
+                EditorKit.Part(s + "_Sleeve", PrimitiveType.Capsule, wrist, new Vector3(0f, -0.004f, -0.33f), new Vector3(0.088f, 0.17f, 0.08f), sleeve, new Vector3(90f, 0f, 0f), castShadows: false);
                 var grip = EditorKit.Pivot("GripAttach", handGo.transform, Vector3.zero);
 
                 var events = handGo.AddComponent<XRHandTrackingEvents>();

@@ -18,5 +18,5 @@ MonoBehaviour:
   ring: 0.82
   little: 0.82
   squeeze: 0.1
-  rightPosition: {x: 0.03, y: -0.01, z: -0.02}
+  rightPosition: {x: 0.6, y: 0.04, z: 0.1}
   rightEuler: {x: 0, y: 0, z: 0}

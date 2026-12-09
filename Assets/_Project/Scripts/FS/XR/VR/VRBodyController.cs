@@ -285,8 +285,10 @@ namespace Project.FS.XR
             if (c.transform.IsChildOf(transform)) return false;               // hands, held items, probes
             var rb = c.attachedRigidbody;
             if (rb != null && !rb.isKinematic) return false;                 // loose props get pushed by physics instead
-            var ib = c.GetComponentInParent<InteractableBehaviour>();
-            if (ib != null && ib.IsHeld) return false;                       // what the hands carry never shoves the body
+            // What the hands carry never shoves the body — nor its parts on their own kinematic bodies (extinguisher
+            // pin, hose nozzle): they ride along with the held item, so the body would be pushed forever.
+            foreach (var ib in c.GetComponentsInParent<InteractableBehaviour>()) if (ib.IsHeld) return false;
+            if (c.GetComponentInParent<VRHand>() != null) return false;
             return true;
         }
 

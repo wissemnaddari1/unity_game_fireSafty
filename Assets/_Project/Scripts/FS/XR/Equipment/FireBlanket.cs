@@ -101,13 +101,16 @@ namespace Project.FS.XR
 
         protected override void OnAfterRelease(bool docked)
         {
+            if (_edgeSet && _state == State.Held && _mesh != null) { ShapeHeld(_time); Commit(); } // cloth where the hands left it
+            _edgeSet = false;
             if (docked) { SetState(State.Folded); return; }
             if (!TryApply()) { SetState(State.Dropped); ShapeDropped(); Commit(); }
         }
 
         bool TryApply()
         {
-            Vector3 p = transform.position;
+            // Where the cloth is (held by a corner, the pivot can be a metre away from it).
+            Vector3 p = clothRenderer != null && clothRenderer.enabled ? clothRenderer.bounds.center : transform.position;
             // 1. A person whose clothes are on fire (first aid link).
             int n = Physics.OverlapSphereNonAlloc(p, reach, _overlap, ~0, QueryTriggerInteraction.Collide);
             for (int i = 0; i < n; i++)
@@ -183,9 +186,48 @@ namespace Project.FS.XR
             Commit();
         }
 
+        bool _edgeSet;
+        Vector3 _edgeA, _edgeB;
+
+        /// <summary>
+        /// Held by two corners (VR, one hand each): the top edge runs from hand to hand, with a little slack, and the
+        /// cloth hangs straight down from it. Call every frame while both hands hold it; <see cref="ReleaseEdge"/> after.
+        /// </summary>
+        public void HoldEdge(Vector3 worldA, Vector3 worldB)
+        {
+            _edgeA = worldA; // world: converted when shaping (the item moves between the hands' update and the mesh's)
+            _edgeB = worldB;
+            _edgeSet = true;
+        }
+
+        public void ReleaseEdge() => _edgeSet = false;
+
+        Transform ClothSpace => clothFilter != null ? clothFilter.transform : transform;
+
+        void ShapeHeldTwoHands(float time)
+        {
+            var space = ClothSpace; // the mesh lives in the cloth renderer's local space
+            Vector3 a = space.InverseTransformPoint(_edgeA), b = space.InverseTransformPoint(_edgeB);
+            Vector3 down = space.InverseTransformVector(Vector3.down).normalized;
+            Vector3 across = b - a;
+            float span = across.magnitude;
+            float slack = Mathf.Max(0f, size - span) * 0.5f; // a shorter span lets the top edge sag between the hands
+            Vector3 outward = Vector3.Cross(across.normalized, down).normalized;
+            for (int y = 0; y < Res; y++)
+                for (int x = 0; x < Res; x++)
+                {
+                    float u = x / (Res - 1f), v = y / (Res - 1f);
+                    Vector3 top = Vector3.Lerp(a, b, u) + down * (Mathf.Sin(u * Mathf.PI) * slack);
+                    float wave = Mathf.Sin(time * 2.1f + u * 5f + v * 3f) * 0.025f * v;
+                    float belly = Mathf.Sin(u * Mathf.PI) * 0.05f * v;
+                    _verts[y * Res + x] = top + down * (v * size) + outward * (wave + belly);
+                }
+        }
+
         void ShapeHeld(float time)
         {
             if (_verts == null) return;
+            if (_edgeSet && _state == State.Held) { ShapeHeldTwoHands(time); return; }
             float half = size * 0.5f;
             for (int y = 0; y < Res; y++)
                 for (int x = 0; x < Res; x++)
@@ -226,8 +268,29 @@ namespace Project.FS.XR
                     _verts[y * Res + x] = new Vector3(u * size * 0.8f, 0.02f + ripple, v * size * 0.8f);
                 }
             // Lie on the floor.
-            if (Physics.Raycast(transform.position + Vector3.up * 0.2f, Vector3.down, out var hit, 3f, ~0, QueryTriggerInteraction.Ignore))
-                transform.SetPositionAndRotation(hit.point, Quaternion.Euler(0f, transform.eulerAngles.y, 0f));
+            // (Not its own collider, nor the player's body / hands that just let go of it.)
+            int player = LayerMask.NameToLayer("Player");
+            int mask = player >= 0 ? ~(1 << player) : ~0;
+            var hits = Physics.RaycastAll(transform.position + Vector3.up * 0.2f, Vector3.down, 6f, mask, QueryTriggerInteraction.Ignore);
+            Transform rig = PlayerLocator.Body != null ? PlayerLocator.Body.root : null;
+            float best = float.MaxValue; Vector3 ground = transform.position;
+            foreach (var h in hits)
+            {
+                if (h.collider.transform.IsChildOf(transform) || h.collider.attachedRigidbody != null && !h.collider.attachedRigidbody.isKinematic) continue;
+                if (rig != null && h.collider.transform.IsChildOf(rig) || h.collider.GetComponentInParent<VRHand>() != null) continue; // the hand that let go
+                if (h.collider.GetComponentInParent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>() != null) continue;
+                if (h.distance < best) { best = h.distance; ground = h.point; }
+            }
+            if (best < float.MaxValue)
+            {
+                transform.SetPositionAndRotation(ground, Quaternion.Euler(0f, transform.eulerAngles.y, 0f));
+                // Its grab collider (the pack) is centred on the pivot: raise it so it rests on the ground, not in it.
+                Physics.SyncTransforms();
+                float low = float.MaxValue;
+                foreach (var c in GetComponentsInChildren<Collider>())
+                    if (c.enabled && !c.isTrigger) low = Mathf.Min(low, c.bounds.min.y);
+                if (low < ground.y) transform.position += Vector3.up * (ground.y - low + 0.002f);
+            }
             var rb = Body;
             if (rb != null) { rb.isKinematic = true; rb.useGravity = false; }
         }

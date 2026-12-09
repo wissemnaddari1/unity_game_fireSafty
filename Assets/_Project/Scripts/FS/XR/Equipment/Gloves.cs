@@ -12,6 +12,17 @@ namespace Project.FS.XR
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => Worn = false;
 
+        /// <summary>VR: holding the gloves against the other hand's palm puts them on (the trigger does too).</summary>
+        public const float PutOnDistance = 0.12f;
+
+        void Update()
+        {
+            if (Worn || !IsHeld || Holder == null || Holder.Kind != InteractorKind.XRController) return;
+            var other = VRHand.Get(Holder.Hand == Handedness.Left ? Handedness.Right : Handedness.Left);
+            if (other == null || other.Held != null) return;
+            if ((transform.position - other.PalmPosition).sqrMagnitude <= PutOnDistance * PutOnDistance) UseStarted(Holder);
+        }
+
         protected override void OnUseStarted(IInteractor interactor)
         {
             if (Worn) return;

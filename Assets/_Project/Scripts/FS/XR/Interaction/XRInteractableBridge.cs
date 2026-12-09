@@ -46,9 +46,10 @@ namespace Project.FS.XR
             }
         }
 
+        static readonly Dictionary<IXRInteractor, Proxy> s_Proxies = new Dictionary<IXRInteractor, Proxy>(8);
+
         XRBaseInteractable _xr;
         InteractableBehaviour _target;
-        readonly Dictionary<IXRInteractor, Proxy> _proxies = new Dictionary<IXRInteractor, Proxy>(4);
         int _hoverCount;
 
         void Awake()
@@ -79,19 +80,23 @@ namespace Project.FS.XR
             _xr.hoverExited.RemoveListener(OnHoverExited);
         }
 
-        Proxy Get(IXRInteractor interactor)
+        static Proxy Get(IXRInteractor interactor)
         {
-            if (!_proxies.TryGetValue(interactor, out var p))
+            if (!s_Proxies.TryGetValue(interactor, out var p))
             {
                 p = new Proxy { Source = interactor };
-                _proxies.Add(interactor, p);
+                s_Proxies.Add(interactor, p);
             }
             return p;
         }
 
+        /// <summary>The shared IInteractor of an XRI interactor (VR hand gestures: punch, pull, lid lift, A/X).</summary>
+        public static IInteractor For(IXRInteractor interactor) => interactor != null ? Get(interactor) : null;
+
         void OnSelectEntered(SelectEnterEventArgs args)
         {
             var p = Get(args.interactorObject);
+            if (_target.IsGrabbable && _target.IsHeld && !ReferenceEquals(_target.Holder, p)) return; // second hand on a two-hand item
             if (!_target.CanInteract(p)) return;
             if (_target.IsGrabbable) _target.GrabStarted(p);
             else _target.UseStarted(p);
@@ -100,7 +105,16 @@ namespace Project.FS.XR
         void OnSelectExited(SelectExitEventArgs args)
         {
             var p = Get(args.interactorObject);
-            if (_target.IsGrabbable) _target.GrabEnded(p);
+            if (_target.IsGrabbable)
+            {
+                if (!ReferenceEquals(_target.Holder, p)) return; // a second hand let go: the first still holds it
+                if (_xr.isSelected && _xr.interactorsSelecting.Count > 0)
+                {
+                    _target.TransferHolder(Get(_xr.interactorsSelecting[0])); // the other hand keeps it
+                    return;
+                }
+                _target.GrabEnded(p);
+            }
             else _target.UseEnded(p);
         }
 

@@ -49,6 +49,12 @@ namespace Project.FS.XR
 
         /// <summary>Smoothed world velocity of the physical hand (m/s).</summary>
         public Vector3 Velocity => _velocity;
+        float _punchCooldown;
+        Collider _blocker;
+        Vector3 _lastTracked;
+
+        /// <summary>Hand speed that counts as a punch / slap (m/s).</summary>
+        public const float PunchSpeed = 1.0f;
         Transform _modelParent;
         Vector3 _modelPos, _modelScale;
         Quaternion _modelRot;
@@ -91,6 +97,7 @@ namespace Project.FS.XR
 
         void Start()
         {
+            if (grabInteractor != null && grabInteractor.targetFilter == null) grabInteractor.targetFilter = new VRPartFirstFilter();
             if (poser == null) return;
             var m = poser.transform;
             _modelParent = m.parent; _modelPos = m.localPosition; _modelRot = m.localRotation; _modelScale = m.localScale;
@@ -147,19 +154,79 @@ namespace Project.FS.XR
         {
             if (tracked == null) return;
             transform.SetPositionAndRotation(tracked.position, tracked.rotation);
-            _lastPos = tracked.position; _velocity = Vector3.zero;
+            _lastPos = tracked.position; _velocity = Vector3.zero; _trackedVelocity = Vector3.zero;
+            _samples = 0;
             _blocked = false;
         }
 
         void Update() => Follow();
 
+        // Speed over the last ~80 ms (not frame to frame: at a few hundred fps a 1 mm jitter would read as metres/s).
+        const float VelocityWindow = 0.08f;
+        readonly Vector3[] _pos = new Vector3[24];
+        readonly Vector3[] _tpos = new Vector3[24];
+        Vector3 _trackedVelocity;
+
+        /// <summary>
+        /// The controller's speed relative to the player's rig (what the arm did): not the physical hand that may rub
+        /// on contacts, and not locomotion / teleports, which are never a throw.
+        /// </summary>
+        public Vector3 TrackedVelocity => _trackedVelocity;
+        readonly float[] _time = new float[24];
+        int _head, _samples;
+
+        Vector3 TrackedLocal() => tracked == null ? transform.position : tracked.parent != null ? tracked.parent.InverseTransformPoint(tracked.position) : tracked.position;
+
+        void SampleVelocity()
+        {
+            float now = Time.time;
+            int last = (_head + _pos.Length - 1) % _pos.Length;
+            if (_samples == 0 || now - _time[last] >= 0.005f)
+            {
+                _pos[_head] = transform.position; _time[_head] = now;
+                _tpos[_head] = TrackedLocal();
+                _head = (_head + 1) % _pos.Length;
+                if (_samples < _pos.Length) _samples++;
+            }
+            else { _pos[last] = transform.position; _tpos[last] = TrackedLocal(); } // newest sample tracks the hand within the 5 ms slot
+            int newest = (_head + _pos.Length - 1) % _pos.Length, oldest = newest;
+            for (int k = 1; k < _samples; k++)
+            {
+                int i = (newest - k + _pos.Length) % _pos.Length;
+                oldest = i;
+                if (now - _time[i] >= VelocityWindow) break;
+            }
+            float span = now - _time[oldest];
+            _velocity = span > 1e-4f ? (_pos[newest] - _pos[oldest]) / span : Vector3.zero;
+            Vector3 local = span > 1e-4f ? (_tpos[newest] - _tpos[oldest]) / span : Vector3.zero;
+            _trackedVelocity = tracked != null && tracked.parent != null ? tracked.parent.TransformVector(local) : local;
+        }
+
         void LateUpdate()
         {
             Follow();
             float dt = Time.deltaTime;
-            if (dt > 1e-5f) _velocity = Vector3.Lerp(_velocity, (transform.position - _lastPos) / dt, 0.6f);
+            SampleVelocity();
             _lastPos = transform.position;
+            if (_punchCooldown > 0f) _punchCooldown -= dt;
+            if (tracked != null) _lastTracked = tracked.position;
             UpdateFingers(dt);
+        }
+
+        void OnTriggerEnter(Collider other) => TryPunch(other, _velocity.magnitude);
+
+        /// <summary>A fist (or slap) hitting a punchable control (call point glass) fast enough presses it.</summary>
+        void TryPunch(Collider other, float speed)
+        {
+            if (other == null || _punchCooldown > 0f || speed < PunchSpeed || grabInteractor == null || Held != null) return;
+            var ib = other.GetComponentInParent<InteractableBehaviour>();
+            if (ib == null || !ib.AcceptsPunch) return;
+            var who = XRInteractableBridge.For(grabInteractor);
+            if (!ib.CanInteract(who)) return;
+            _punchCooldown = 0.5f;
+            ib.UseStarted(who);
+            ib.UseEnded(who);
+            Haptic(0.9f, 0.1f);
         }
 
         public void Follow()
@@ -184,6 +251,9 @@ namespace Project.FS.XR
             }
             float best = FreeDistance(from, d / dist, dist);
             _blocked = best < dist - 1e-4f;
+            // The physical hand stops on the surface: the controller's own speed into it decides a punch.
+            if (_blocked && _blocker != null && Time.deltaTime > 1e-5f)
+                TryPunch(_blocker, Vector3.Dot((to - _lastTracked) / Time.deltaTime, d / dist));
             transform.SetPositionAndRotation(from + d / dist * Mathf.Max(0f, best - 0.002f), rot);
         }
 
@@ -192,12 +262,13 @@ namespace Project.FS.XR
         {
             int n = Physics.SphereCastNonAlloc(from, palmRadius, dir, _hits, dist, blockMask, QueryTriggerInteraction.Ignore);
             float best = dist;
+            _blocker = null;
             for (int i = 0; i < n; i++)
             {
                 var c = _hits[i].collider;
                 if (!Blocks(c)) continue;
                 if (_hits[i].distance <= 0f) continue; // started inside: let it slide out rather than stick
-                if (_hits[i].distance < best) best = _hits[i].distance;
+                if (_hits[i].distance < best) { best = _hits[i].distance; _blocker = c; }
             }
             return best;
         }
@@ -206,6 +277,7 @@ namespace Project.FS.XR
         {
             if (c == null || c.isTrigger) return false;
             if (c.transform.IsChildOf(transform)) return false;
+            if (c.GetComponentInParent<XRGrabInteractable>() != null) return false;           // props / pins: reach into them to grab
             var rig = transform.root;
             if (c.transform.IsChildOf(rig)) return false;
             var ib = c.GetComponentInParent<InteractableBehaviour>();

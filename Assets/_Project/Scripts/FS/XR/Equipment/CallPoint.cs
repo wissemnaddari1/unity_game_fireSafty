@@ -30,6 +30,7 @@ namespace Project.FS.XR
         }
 
         public override bool CanInteract(IInteractor interactor) => base.CanInteract(interactor) && !Activated;
+        public override bool AcceptsPunch => true;
 
         protected override void OnUseStarted(IInteractor interactor)
         {

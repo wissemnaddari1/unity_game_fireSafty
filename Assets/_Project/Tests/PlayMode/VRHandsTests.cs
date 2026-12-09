@@ -48,7 +48,7 @@ namespace Project.Tests
                 foreach (var r in hand.Tracked.GetComponentsInChildren<Renderer>())
                 {
                     if (r is LineRenderer || !r.enabled || !r.gameObject.activeInHierarchy) continue;
-                    Assert.Fail("controller model still visible: " + Path(r.transform));
+                    Assert.Fail("controller model still visible: " + VRTestRig.Path(r.transform));
                 }
             }
             var desktop = Object.FindAnyObjectByType<DesktopPlayerController>(FindObjectsInactive.Include);
@@ -80,83 +80,20 @@ namespace Project.Tests
             Assert.Greater(hand.Curl(3), 0.85f);
         }
 
-        static string Path(Transform t)
-        {
-            var sb = new System.Text.StringBuilder();
-            for (; t != null; t = t.parent) sb.Insert(0, "/" + t.name + (t.gameObject.activeSelf ? "" : "(off)"));
-            return sb.ToString();
-        }
 
-        static Extinguisher NearestExtinguisher()
-        {
-            Extinguisher best = null; float bd = float.MaxValue;
-            Vector3 p = VRTestRig.Head.position;
-            foreach (var e in Object.FindObjectsByType<Extinguisher>())
-            {
-                if (!e.isActiveAndEnabled || e.GetComponent<XRGrabInteractable>() == null) continue;
-                float d = (e.transform.position - p).sqrMagnitude;
-                if (d < bd) { bd = d; best = e; }
-            }
-            return best;
-        }
 
-        static IEnumerator StandInFrontOf(Transform item)
-        {
-            Vector3 f = item.forward; f.y = 0f;
-            if (f.sqrMagnitude < 1e-4f) f = Vector3.forward;
-            f.Normalize();
-            Vector3 p = item.position + f * 0.6f;
-            float floor = VRTestRig.FloorUnder(new Vector3(p.x, item.position.y + 0.3f, p.z));
-            if (float.IsNegativeInfinity(floor)) floor = item.position.y;
-            yield return VRTestRig.StandAt(new Vector3(p.x, floor, p.z), -f);
-            yield return VRTestRig.Wait(0.3f);
-        }
 
-        static IEnumerator GrabWith(VRHand hand, InteractableBehaviour item, Transform at)
-        {
-            VRTestRig.PlaceGrabPoint(hand, at.position, Quaternion.LookRotation(Vector3.ProjectOnPlane(VRTestRig.Head.forward, Vector3.up), Vector3.up));
-            var xi = item.GetComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRBaseInteractable>();
-            yield return VRTestRig.Until(() => hand.GrabInteractor.IsHovering(xi), 1f);
-            VRTestRig.Grip(hand, true);
-            yield return VRTestRig.Until(() => item.IsHeld, 1.5f);
-            if (!item.IsHeld)
-            {
-                var gi = hand.GrabInteractor;
-                var hovered = new System.Text.StringBuilder();
-                foreach (var h in gi.interactablesHovered) hovered.Append(((Component)h).name).Append(' ');
-                Transform caster = gi is UnityEngine.XR.Interaction.Toolkit.Interactors.NearFarInteractor nf && nf.nearInteractionCaster != null ? nf.nearInteractionCaster.castOrigin : null;
-                Assert.Fail(hand.name + " could not grab " + item.name + ": hovered=[" + hovered + "] selectActive=" + gi.isSelectActive +
-                            " casterDist=" + (caster != null ? Vector3.Distance(caster.position, at.position).ToString("F3") : "?") +
-                            " itemLayer=" + LayerMask.LayerToName(item.gameObject.layer) + " xiEnabled=" + (xi != null && xi.isActiveAndEnabled) +
-                            " interactionLayers=" + (xi != null ? xi.interactionLayers.value : -1) + "/" + gi.interactionLayers.value +
-                            " colliders=" + (xi != null ? xi.colliders.Count : -1) + " handEnabled=" + gi.isActiveAndEnabled +
-                            " compEnabled=" + gi.enabled + " path=" + Path(gi.transform));
-            }
-        }
 
-        static IEnumerator Release(VRHand hand, InteractableBehaviour item)
-        {
-            VRTestRig.Grip(hand, false);
-            yield return VRTestRig.Until(() => !item.IsHeld, 1f);
-            Assert.IsFalse(item.IsHeld, "release failed");
-        }
 
-        static void AssertAboveFloor(Component item, float floorY)
-        {
-            float lowest = float.MaxValue;
-            foreach (var c in item.GetComponentsInChildren<Collider>())
-                if (c.enabled && !c.isTrigger) lowest = Mathf.Min(lowest, c.bounds.min.y);
-            Assert.GreaterOrEqual(lowest, floorY - 0.03f, item.name + " fell through the floor");
-        }
 
         [UnityTest]
         public IEnumerator Extinguisher_GrabMirroredBothHands_HoseSecondHand_DropNeverFallsThrough()
         {
             yield return VRTestRig.Load("F1");
             yield return Settle();
-            var ext = NearestExtinguisher();
+            var ext = VRTestRig.NearestExtinguisher();
             Assert.IsNotNull(ext, "no extinguisher in F1");
-            yield return StandInFrontOf(ext.transform);
+            yield return VRTestRig.StandInFrontOf(ext.transform);
             var grab = ext.GetComponent<XRGrabInteractable>();
             var pose = VRGrabPose.For(grab);
             Assert.IsNotNull(pose, "extinguisher has no VR grab pose");
@@ -164,7 +101,7 @@ namespace Project.Tests
 
             // Right hand: pose attach, fingers wrapped, item follows the hand.
             var right = VRHand.Right;
-            yield return GrabWith(right, ext, ext.GripPoint);
+            yield return VRTestRig.GrabWith(right, ext, ext.GripPoint);
             Assert.AreSame(pose.AttachRight, grab.attachTransform, "right hand did not use the right-hand attach");
             yield return VRTestRig.Wait(0.5f);
             Assert.Greater(right.Curl(2), 0.8f, "fingers do not wrap the handle");
@@ -180,27 +117,27 @@ namespace Project.Tests
             right.Tracked.position = new Vector3(away.x, floor + 0.95f, away.z); // away from the bracket: no docking
             yield return VRTestRig.Wait(0.4f);
             float released = ext.transform.position.y;
-            yield return Release(right, ext);
+            yield return VRTestRig.Release(right, ext);
             yield return VRTestRig.DropWatch(ext, floor, released, 2.5f);
             Assert.IsFalse(ext.GetComponent<Rigidbody>().isKinematic, "dropped extinguisher stays frozen in the air");
 
             // Left hand: mirrored attach.
             var left = VRHand.Left;
-            yield return GrabWith(left, ext, ext.GripPoint);
+            yield return VRTestRig.GrabWith(left, ext, ext.GripPoint);
             Assert.AreSame(pose.AttachLeft, grab.attachTransform, "left hand did not use the left-hand attach");
             Vector3 lp = pose.AttachLeft.localPosition, rp = pose.AttachRight.localPosition;
             Assert.That(Vector3.Distance(lp, HandPoseAsset.Mirror(rp)), Is.LessThan(1e-4f), "left attach is not the mirror of the right");
             Assert.That(Quaternion.Angle(pose.AttachLeft.localRotation, HandPoseAsset.Mirror(pose.AttachRight.localRotation)), Is.LessThan(0.1f));
-            yield return Release(left, ext);
+            yield return VRTestRig.Release(left, ext);
             yield return VRTestRig.Wait(0.5f);
 
             // Both hands: right carries, left holds the hose; nozzle follows the left hand.
-            yield return GrabWith(right, ext, ext.GripPoint);
+            yield return VRTestRig.GrabWith(right, ext, ext.GripPoint);
             var hose = ext.HoseGrip;
             Assert.IsNotNull(hose, "no hose grip on the extinguisher");
             VRTestRig.PlaceHand(right, new Vector3(0.2f, -0.42f, 0.32f), new Vector3(10f, 0f, 0f));
             yield return VRTestRig.Wait(0.3f);
-            yield return GrabWith(left, hose, hose.transform);
+            yield return VRTestRig.GrabWith(left, hose, hose.transform);
             Assert.IsTrue(hose.HeldByHand, "hose not held by the hand");
             // Turn toward the room (both hands keep their items) for the screenshot.
             Vector3 standF = Vector3.ProjectOnPlane(VRTestRig.Head.forward, Vector3.up).normalized;
@@ -217,8 +154,8 @@ namespace Project.Tests
                 " nozzle=" + V(ext.NozzlePivot.position) + " hoseRoot=" + (hose.HoseRoot != null ? V(hose.HoseRoot.position) : "null") +
                 " blocked=" + left.Blocked);
             yield return ScenarioPlayTests.Shot("VR_Hands_Extinguisher", VRTestRig.Origin.Camera);
-            yield return Release(left, hose);
-            yield return Release(right, ext);
+            yield return VRTestRig.Release(left, hose);
+            yield return VRTestRig.Release(right, ext);
         }
 
         [UnityTest]

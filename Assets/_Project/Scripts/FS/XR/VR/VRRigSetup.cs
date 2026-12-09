@@ -2,6 +2,7 @@ using Project.Core;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Filtering;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 namespace Project.FS.XR
@@ -18,11 +19,91 @@ namespace Project.FS.XR
 
         void Start() => PrepareAll();
 
+        /// <summary>Raised after the level is prepared for VR (first aid, NPC and other modules add their VR parts).</summary>
+        public static event System.Action LevelPrepared;
+
         public static void PrepareAll()
         {
             Prepared = 0;
             foreach (var e in FindObjectsByType<Extinguisher>(FindObjectsInactive.Include)) AddHoseGrip(e);
             foreach (var g in FindObjectsByType<XRGrabInteractable>(FindObjectsInactive.Include)) Prepare(g);
+            foreach (var s in FindObjectsByType<XRSimpleInteractable>(FindObjectsInactive.Include)) PreparePressable(s);
+            foreach (var c in FindObjectsByType<EquipmentCase>(FindObjectsInactive.Include)) AddLidHandle(c);
+            LevelPrepared?.Invoke();
+        }
+
+        public static int Pressables { get; private set; }
+
+        /// <summary>
+        /// Wall controls (call point, isolator, gas valve, buttons): pressed by the index fingertip (poke, toward the wall
+        /// they are mounted on), by a punch (call point), by gripping them, or by B / Y while pointing at them.
+        /// </summary>
+        public static void PreparePressable(XRSimpleInteractable s)
+        {
+            if (s == null || s.GetComponent<XRPokeFilter>() != null) return;
+            var ib = s.GetComponent<InteractableBehaviour>();
+            if (ib == null || ib.IsGrabbable || ib is ExtinguisherHose || s.GetComponent<VRLidHandle>() != null) return;
+            if (s.gameObject.layer == LayerMask.NameToLayer("NPC") || s.GetComponentInParent<FireDoor>() != null) return;
+            var col = s.GetComponentInChildren<Collider>();
+            if (col == null) return;
+            var f = s.gameObject.AddComponent<XRPokeFilter>();
+            var data = f.pokeConfiguration.Value;
+            data.pokeDirection = IntoSurface(col);
+            data.enablePokeAngleThreshold = false;
+            data.interactionDepthOffset = 0f;
+            f.pokeConfiguration = f.pokeConfiguration; // re-runs the filter setup with the new data
+            Pressables++;
+        }
+
+        /// <summary>The local axis that points from the control into the wall / desk it is mounted on.</summary>
+        static PokeAxis IntoSurface(Collider col)
+        {
+            Transform t = col.transform;
+            Vector3 c = col.bounds.center;
+            var axes = new (Vector3 dir, PokeAxis axis)[]
+            {
+                (t.forward, PokeAxis.Z), (-t.forward, PokeAxis.NegativeZ), (t.right, PokeAxis.X), (-t.right, PokeAxis.NegativeX),
+                (t.up, PokeAxis.Y), (-t.up, PokeAxis.NegativeY),
+            };
+            float best = float.MaxValue; PokeAxis pick = PokeAxis.NegativeZ;
+            var hits = new RaycastHit[8];
+            foreach (var a in axes)
+            {
+                int n = Physics.RaycastNonAlloc(c, a.dir, hits, 0.5f, ~0, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < n; i++)
+                {
+                    if (hits[i].collider.GetComponentInParent<InteractableBehaviour>() == col.GetComponentInParent<InteractableBehaviour>()) continue;
+                    if (hits[i].distance < best) { best = hits[i].distance; pick = a.axis; }
+                }
+            }
+            return pick;
+        }
+
+        /// <summary>Kit / AED case lid: a grip volume on the lid's front edge (VRLidHandle) so the hand lifts it open.</summary>
+        public static VRLidHandle AddLidHandle(ILidOwner c)
+        {
+            var mb = c as MonoBehaviour;
+            if (mb == null || c.Lid == null || mb.GetComponentInChildren<VRLidHandle>(true) != null) return null;
+            var lidR = c.Lid.GetComponentInChildren<Renderer>();
+            Bounds b = lidR != null ? lidR.bounds : new Bounds(c.Lid.position, Vector3.one * 0.1f);
+            var go = new GameObject("LidGrip");
+            go.SetActive(false);
+            go.transform.SetParent(c.Lid, false);
+            int interactable = LayerMask.NameToLayer("Interactable");
+            go.layer = interactable >= 0 ? interactable : mb.gameObject.layer;
+            // Front edge of the lid (away from the hinge = away from the lid pivot).
+            Vector3 front = b.center + (b.center - c.Lid.position).normalized * 0.5f * Mathf.Min(b.size.x, b.size.z);
+            front.y = b.max.y;
+            go.transform.position = front;
+            var box = go.AddComponent<BoxCollider>();
+            box.size = new Vector3(0.12f, 0.04f, 0.06f);
+            var simple = go.AddComponent<XRSimpleInteractable>();
+            simple.colliders.Clear();
+            simple.colliders.Add(box);
+            var lid = go.AddComponent<VRLidHandle>();
+            lid.Bind(c);
+            go.SetActive(true);
+            return lid;
         }
 
         /// <summary>Second-hand grip on the extinguisher hose / nozzle (VR): a grip collider on the nozzle.</summary>
@@ -77,6 +158,14 @@ namespace Project.FS.XR
                 rb.interpolation = RigidbodyInterpolation.Interpolate;
                 rb.collisionDetectionMode = rb.isKinematic ? CollisionDetectionMode.ContinuousSpeculative : CollisionDetectionMode.ContinuousDynamic;
             }
+            // Parts that are interactables of their own (extinguisher pin, hose grip) must not also be colliders of
+            // the item: the hand would hover the (held) item instead of the part.
+            int removed = g.colliders.RemoveAll(c => c == null || c.GetComponentInParent<XRBaseInteractable>() != g);
+            if (removed > 0 && g.interactionManager != null && g.isActiveAndEnabled)
+            {
+                g.interactionManager.UnregisterInteractable((UnityEngine.XR.Interaction.Toolkit.Interactables.IXRInteractable)g);
+                g.interactionManager.RegisterInteractable((UnityEngine.XR.Interaction.Toolkit.Interactables.IXRInteractable)g);
+            }
             var pose = g.GetComponent<VRGrabPose>();
             if (pose == null)
             {
@@ -84,7 +173,14 @@ namespace Project.FS.XR
                 string kind = HandPoseLibrary.KindOf(g.gameObject);
                 pose.Configure(HandPoseLibrary.Get(kind), g.attachTransform != null ? g.attachTransform : PreferredFrame(g));
             }
-            if (kindIsMulti(g)) g.selectMode = InteractableSelectMode.Multiple;
+            // Near targets are ranked by distance to the collider surface, not its pivot (an extinguisher's pivot is
+            // at its base, so the pin at the valve head used to win over the carry handle the hand is on).
+            g.distanceCalculationMode = XRBaseInteractable.DistanceCalculationMode.ColliderVolume;
+            // The pin leaves the extinguisher for good once pulled (XRI must not put it back under the valve).
+            if (g.GetComponent<ExtinguisherPin>() != null) g.retainTransformParent = false;
+            string k = HandPoseLibrary.KindOf(g.gameObject);
+            if (k == "SmallItem" || k == "Phone") g.interactionLayers = g.interactionLayers.value | VRBeltSockets.BeltMask;
+            if (kindIsMulti(g)) { g.selectMode = InteractableSelectMode.Multiple; AddCornerGrips(g, pose); }
             if (!s_Hooked.Contains(g))
             {
                 s_Hooked.Add(g);
@@ -107,8 +203,8 @@ namespace Project.FS.XR
             // Pushed out of furniture and its throw clamped to the hand's real motion once XRI has detached it.
             float handSpeed = 0f;
             foreach (var h in new[] { VRHand.Left, VRHand.Right })
-                if (h != null && h.GrabInteractor != null && ReferenceEquals(h.GrabInteractor, a.interactorObject)) handSpeed = h.Velocity.magnitude;
-            s_Depen[g] = new Pending { frame = Time.frameCount, maxSpeed = handSpeed * 1.5f + 0.5f };
+                if (h != null && h.GrabInteractor != null && ReferenceEquals(h.GrabInteractor, a.interactorObject)) handSpeed = h.TrackedVelocity.magnitude;
+            s_Depen[g] = new Pending { frame = Time.frameCount, time = Time.time, maxSpeed = handSpeed * 1.5f + 0.5f };
             if (!s_Clearing.Contains(g)) s_Clearing.Add(g); // body collisions come back once it is clear of the body
             Released?.Invoke(g);
         }
@@ -151,28 +247,37 @@ namespace Project.FS.XR
             return false;
         }
 
-        struct Pending { public int frame; public float maxSpeed; }
+        struct Pending { public int frame; public float time; public float maxSpeed; public bool depenetrated; }
         static readonly Dictionary<XRGrabInteractable, Pending> s_Depen = new Dictionary<XRGrabInteractable, Pending>();
         static readonly List<XRGrabInteractable> s_Done = new List<XRGrabInteractable>();
+        static readonly List<(XRGrabInteractable, Pending)> s_Upd = new List<(XRGrabInteractable, Pending)>();
 
         void FixedUpdate()
         {
             if (s_Depen.Count > 0)
             {
                 s_Done.Clear();
+                s_Upd.Clear();
                 foreach (var kv in s_Depen)
                 {
                     if (kv.Key == null || kv.Key.isSelected) { s_Done.Add(kv.Key); continue; }
-                    if (Time.frameCount < kv.Value.frame + 2) continue;
+                    // Clamp the throw on every physics step for a short while: XRI applies its (frame-rate dependent,
+                    // sometimes huge) throw velocity when it detaches, which may be before or after this step.
                     var rb = kv.Key.GetComponent<Rigidbody>();
                     if (rb != null && !rb.isKinematic)
                     {
-                        rb.linearVelocity = Vector3.ClampMagnitude(rb.linearVelocity, kv.Value.maxSpeed);
+                        Vector3 fall = rb.useGravity ? Physics.gravity * Mathf.Max(0f, Time.time - kv.Value.time) : Vector3.zero; // gravity is not "throw"
+                        rb.linearVelocity = fall + Vector3.ClampMagnitude(rb.linearVelocity - fall, kv.Value.maxSpeed);
                         rb.angularVelocity = Vector3.ClampMagnitude(rb.angularVelocity, 2f + kv.Value.maxSpeed * 4f);
                     }
-                    Depenetrate(kv.Key);
-                    s_Done.Add(kv.Key);
+                    if (!kv.Value.depenetrated && Time.frameCount > kv.Value.frame)
+                    {
+                        Depenetrate(kv.Key);
+                        var p = kv.Value; p.depenetrated = true; s_Upd.Add((kv.Key, p));
+                    }
+                    if (Time.time - kv.Value.time > 0.15f && kv.Value.depenetrated) s_Done.Add(kv.Key);
                 }
+                foreach (var u in s_Upd) s_Depen[u.Item1] = u.Item2;
                 foreach (var g in s_Done) s_Depen.Remove(g);
             }
             if (s_Clearing.Count == 0) return;
@@ -226,6 +331,37 @@ namespace Project.FS.XR
                 moved++;
             }
             return moved;
+        }
+
+        /// <summary>
+        /// Fire blanket: a grip collider at each top corner (where the left / right hand attaches) while it is unfolded
+        /// and held, so the second hand can take the other corner; off when folded (they would stick out of the pack).
+        /// </summary>
+        static void AddCornerGrips(XRGrabInteractable g, VRGrabPose pose)
+        {
+            if (pose == null || g.transform.Find("CornerGrip_L") != null) return;
+            var cols = new List<Collider>(2);
+            foreach (var at in new[] { pose.AttachLeft, pose.AttachRight })
+            {
+                if (at == null) continue;
+                var go = new GameObject(at == pose.AttachLeft ? "CornerGrip_L" : "CornerGrip_R");
+                go.layer = g.gameObject.layer;
+                go.transform.SetParent(at.parent, false);
+                go.transform.localPosition = at.localPosition;
+                var sc = go.AddComponent<SphereCollider>();
+                sc.radius = 0.07f;
+                sc.enabled = false;
+                cols.Add(sc);
+            }
+            if (cols.Count == 0) return;
+            var mgr = g.interactionManager;
+            if (mgr != null && g.isActiveAndEnabled) mgr.UnregisterInteractable((UnityEngine.XR.Interaction.Toolkit.Interactables.IXRInteractable)g);
+            g.colliders.AddRange(cols);
+            if (mgr != null && g.isActiveAndEnabled) mgr.RegisterInteractable((UnityEngine.XR.Interaction.Toolkit.Interactables.IXRInteractable)g);
+            var blanket = g.GetComponent<FireBlanket>();
+            var toggle = g.gameObject.AddComponent<VRCornerGrips>();
+            toggle.Bind(blanket, cols.ToArray());
+            foreach (var c in cols) foreach (var o in g.GetComponentsInChildren<Collider>(true)) if (o != c) Physics.IgnoreCollision(c, o, true);
         }
 
         static bool kindIsMulti(XRGrabInteractable g) => g.GetComponent<FireBlanket>() != null;

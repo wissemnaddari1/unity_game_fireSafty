@@ -32,6 +32,8 @@ namespace Project.FS.XR
         public string DisplayName => displayName;
         public string GuidedTooltip => guidedTooltip;
         public bool IsGrabbable => grabbable;
+        /// <summary>VR: a fast hand (fist / palm) hitting it presses it (break-glass call point).</summary>
+        public virtual bool AcceptsPunch => false;
         public bool IsHeld => Holder != null;
         public IInteractor Holder { get; private set; }
         public IInteractor HoverInteractor { get; private set; }
@@ -85,6 +87,13 @@ namespace Project.FS.XR
             interactor.SendHaptic(0.25f, 0.06f);
             ShowOutline(false);
             OnGrabbed(interactor);
+        }
+
+        /// <summary>Two-hand items: the first hand let go, the other hand keeps holding it.</summary>
+        public void TransferHolder(IInteractor to)
+        {
+            if (IsUsing && Holder != null) UseEnded(Holder);
+            Holder = to;
         }
 
         public void GrabEnded(IInteractor interactor)
