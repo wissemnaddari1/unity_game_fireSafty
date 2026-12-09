@@ -21,6 +21,12 @@ namespace Project.FirstAid
         public static void Prepare()
         {
             foreach (var kit in Object.FindObjectsByType<EquipmentCase>(FindObjectsInactive.Include)) PrepareKit(kit);
+            foreach (var v in Object.FindObjectsByType<Victim>(FindObjectsInactive.Include))
+                if (v.GetComponent<VictimVRGestures>() == null) v.gameObject.AddComponent<VictimVRGestures>();
+            foreach (var a in Object.FindObjectsByType<AedUnit>(FindObjectsInactive.Include))
+                if (a.GetComponent<VRAedHands>() == null) a.gameObject.AddComponent<VRAedHands>();
+            var call = EmergencyCall.Instance != null ? EmergencyCall.Instance : Object.FindAnyObjectByType<EmergencyCall>(FindObjectsInactive.Include);
+            if (call != null) VRPhone.Create(call);
         }
 
         /// <summary>Kit parts that become items, and the VR-only items added to the kit.</summary>

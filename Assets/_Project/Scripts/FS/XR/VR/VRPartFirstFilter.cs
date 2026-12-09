@@ -12,7 +12,7 @@ namespace Project.FS.XR
     /// is inside several (pin inside the extinguisher head, lid handle on the kit, items packed in the open kit): ties
     /// are broken by the nearest handle point (grip frame) to the palm. An item another hand already holds comes last,
     /// so the free hand pulls the pin instead of taking the extinguisher away; a hand-to-hand pass still works when
-    /// nothing else is near.
+    /// nothing else is near. A lid grip wins a tie against its own case (lift the lid, not the AED).
     /// </summary>
     public sealed class VRPartFirstFilter : IXRTargetFilter
     {
@@ -41,11 +41,20 @@ namespace Project.FS.XR
             s_Keyed.Sort((a, b) =>
             {
                 if (Mathf.Abs(a.d - b.d) > Tie) return a.d.CompareTo(b.d);
+                // Palm inside both a lid grip and its case: the lid grip is the deliberate, small target.
+                bool la = IsLidOf(a.t, b.t), lb = IsLidOf(b.t, a.t);
+                if (la != lb) return la ? -1 : 1;
                 int c = a.h.CompareTo(b.h);
                 return c != 0 ? c : a.i.CompareTo(b.i);
             });
             foreach (var k in s_Keyed) results.Add(k.t);
             results.AddRange(s_Late);
+        }
+
+        static bool IsLidOf(IXRInteractable part, IXRInteractable owner)
+        {
+            var c = part as Component;
+            return c != null && c.GetComponent<VRLidHandle>() != null && owner is Component o && c.transform.IsChildOf(o.transform);
         }
 
         static Vector3 Palm(IXRInteractor interactor)

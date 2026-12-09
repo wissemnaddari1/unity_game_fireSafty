@@ -29,6 +29,8 @@ namespace Project.FS.XR
             foreach (var g in FindObjectsByType<XRGrabInteractable>(FindObjectsInactive.Include)) Prepare(g);
             foreach (var s in FindObjectsByType<XRSimpleInteractable>(FindObjectsInactive.Include)) PreparePressable(s);
             foreach (var c in FindObjectsByType<EquipmentCase>(FindObjectsInactive.Include)) AddLidHandle(c);
+            foreach (var h in new[] { VRHand.Left, VRHand.Right })
+                if (h != null && h.GetComponent<VRDoorHands>() == null) h.gameObject.AddComponent<VRDoorHands>();
             LevelPrepared?.Invoke();
         }
 

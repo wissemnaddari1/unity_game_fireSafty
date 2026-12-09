@@ -68,11 +68,16 @@ namespace Project.FirstAid
             float s = Mathf.Max(0.01f, npc.transform.lossyScale.y);
             box.size = new Vector3(0.8f, 0.6f, 1.9f) / s;
             box.center = new Vector3(0f, 0.3f, 0f) / s;
+            // Lying on the ground: the colleague's upright capsule and the victim box are not the body; VR hands and the VR body
+            // reach in to kneel beside the chest.
+            if (npc.GetComponent<PassThroughVolume>() == null) npc.gameObject.AddComponent<PassThroughVolume>();
             var v = go.AddComponent<Victim>();
             v.displayName = npc.DisplayName;
             setup(v);
             var vi = go.AddComponent<VictimInteraction>();
             vi.SetLabel(npc.DisplayName, "Q: choose the action  •  E / trigger: do it  •  1-9: direct action  •  Space: compressions");
+            // VR: the victim is made after the rig prepared the level, so it gets its hand gestures here.
+            if (PlayerLocator.IsVR) go.AddComponent<VictimVRGestures>();
             return v;
         }
     }

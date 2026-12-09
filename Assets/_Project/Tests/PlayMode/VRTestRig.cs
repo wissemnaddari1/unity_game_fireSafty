@@ -325,6 +325,9 @@ namespace Project.Tests
                 bool mapped = xi.interactionManager != null && xi.interactionManager.TryGetInteractableForCollider(c, out var mi) && ReferenceEquals(mi, xi);
                 sb.Append(' ').Append(c.name).Append(c.enabled ? "" : "(off)").Append(c.isTrigger ? "(trig)" : "").Append(" d=").Append(Vector3.Distance(o, c.ClosestPoint(o)).ToString("F3")).Append(mapped ? "" : "(UNMAPPED)");
             }
+            sb.Append(" origin=").Append(o.ToString("F2")).Append(" palm=").Append(hand.PalmPosition.ToString("F2")).Append(" hand=").Append(hand.transform.position.ToString("F2"))
+              .Append(" tracked=").Append(hand.Tracked.position.ToString("F2")).Append(" grip=").Append(hand.GripAttach.position.ToString("F2"));
+            foreach (var c in xi.colliders) if (c != null) sb.Append(" colCenter=").Append(c.bounds.center.ToString("F2")).Append(" colT=").Append(c.transform.position.ToString("F2"));
             if (caster != null) sb.Append(" casterR=").Append(caster.castRadius.ToString("F3")).Append(" mask=").Append(caster.physicsLayerMask.value);
             sb.Append(" layers=").Append(xi.interactionLayers.value).Append('/').Append(hand.GrabInteractor.interactionLayers.value);
             sb.Append(" selecting=[");
@@ -364,6 +367,7 @@ namespace Project.Tests
             foreach (var h in hits)
             {
                 if (h.collider.transform.IsChildOf(Body.transform)) continue;
+                if (h.collider.GetComponentInParent<PassThroughVolume>() != null) continue;
                 var rb = h.collider.attachedRigidbody;
                 if (rb != null && !rb.isKinematic) continue;
                 if (h.point.y > best && h.point.y <= p.y + 0.4f) best = h.point.y;

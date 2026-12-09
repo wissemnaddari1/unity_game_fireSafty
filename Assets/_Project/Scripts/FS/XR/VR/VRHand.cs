@@ -277,6 +277,12 @@ namespace Project.FS.XR
         {
             if (c == null || c.isTrigger) return false;
             if (c.transform.IsChildOf(transform)) return false;
+            if (c.GetComponent<VRPokeButton>() != null) return false;                // buttons are pressed, never block
+            if (c.GetComponentInParent<PassThroughVolume>() != null) return false;     // coarse volumes (victim box): reach the body inside
+            var used = c.GetComponentInParent<InteractableBehaviour>();
+            if (used != null && used.IsUsing) return false;                          // a door handle in the hand swings with it
+            var sel = c.GetComponentInParent<XRBaseInteractable>();
+            if (sel != null && sel.isSelected && !(sel.firstInteractorSelecting is XRSocketInteractor)) return false; // held items never block a hand
             if (c.GetComponentInParent<XRGrabInteractable>() != null) return false;           // props / pins: reach into them to grab
             var rig = transform.root;
             if (c.transform.IsChildOf(rig)) return false;

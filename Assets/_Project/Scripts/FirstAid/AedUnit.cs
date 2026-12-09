@@ -10,7 +10,7 @@ namespace Project.FirstAid
     /// (subtitles), analysis (nobody touches), shock button flashes (1.5 Hz, below the 3 Hz limit) when a
     /// shockable rhythm is found; pressing it delivers the shock (logged). Same interaction code VR/desktop.
     /// </summary>
-    public sealed class AedUnit : InteractableBehaviour, ISecondaryAction
+    public sealed class AedUnit : InteractableBehaviour, ISecondaryAction, Project.FS.XR.ILidOwner
     {
         static readonly List<AedUnit> s_All = new List<AedUnit>(2);
         static readonly int s_Emission = Shader.PropertyToID("_EmissionColor");
@@ -28,6 +28,23 @@ namespace Project.FirstAid
         MaterialPropertyBlock _mpb;
 
         public string SecondaryLabel => _shockReady ? "SHOCK" : _open ? "Close" : "Open";
+        public bool IsOpen => _open;
+        public bool ShockReady => _shockReady;
+        public Transform Lid => lid;
+        public Victim Patient => _victim;
+        bool _powerLogged;
+
+        /// <summary>AED voice prompt (screen subtitle + beep).</summary>
+        public void Voice(string fr) => Say(fr);
+
+        /// <summary>VR ON button: opens / powers the AED; once on, repeats the instructions.</summary>
+        public void PowerOn(IInteractor interactor)
+        {
+            if (!_open) { Secondary(interactor); return; }
+            if (!_powerLogged) { _powerLogged = true; DecisionLog.Shared.Add("FA_AED_POWER", DisplayName, DecisionSeverity.Good, "AED"); }
+            interactor?.SendHaptic(0.2f, 0.05f);
+            if (_victim == null) Say("DAE : « Collez les électrodes sur la poitrine nue, comme sur le dessin. »");
+        }
         public static event System.Action<string> Prompt;
 
         protected override void Awake()

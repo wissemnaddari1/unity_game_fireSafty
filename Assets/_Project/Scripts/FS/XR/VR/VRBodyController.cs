@@ -53,6 +53,8 @@ namespace Project.FS.XR
         public bool Grounded { get; private set; } = true;
         public bool HeadBlocked { get; private set; }
         public Vector3 LastPushBack { get; private set; }
+        /// <summary>The last collider that pushed the body or head out (diagnostics).</summary>
+        public Collider LastPushedBy { get; private set; }
         public float VirtualDrop => _virtualDrop;
         public Transform BodyAnchor => _bodyAnchor != null ? _bodyAnchor : transform;
         public XROrigin Origin => origin;
@@ -206,6 +208,9 @@ namespace Project.FS.XR
             _bodyAnchor.localPosition = new Vector3(headLocal.x, 0f, headLocal.z);
             _bodyAnchor.localRotation = Quaternion.Euler(0f, head.localEulerAngles.y, 0f);
 
+            // 1b. The CharacterController (XRI locomotion moves it) must not shove the player off pass-through volumes either.
+            IgnorePassThrough(headLocal, h);
+
             // 2. Push the body and head out of walls / furniture (horizontal only: Y is the ground's business).
             Vector3 push = Vector3.zero;
             for (int iter = 0; iter < 3; iter++)
@@ -237,6 +242,28 @@ namespace Project.FS.XR
             {
                 PlayerLocator.Stance = s;
                 PlayerLocator.EyeHeight = eye;
+            }
+        }
+
+        readonly Collider[] _near = new Collider[24];
+        readonly System.Collections.Generic.Dictionary<Collider, bool> _passThrough = new System.Collections.Generic.Dictionary<Collider, bool>();
+
+        void IgnorePassThrough(Vector3 headLocal, float h)
+        {
+            if (_cc == null) return;
+            Vector3 a = transform.TransformPoint(new Vector3(headLocal.x, 0.05f, headLocal.z));
+            Vector3 b = transform.TransformPoint(new Vector3(headLocal.x, Mathf.Max(0.1f, h), headLocal.z));
+            int n = Physics.OverlapCapsuleNonAlloc(a, b, radius + 0.5f, _near, environmentMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var c = _near[i];
+                if (!_passThrough.TryGetValue(c, out bool pass))
+                {
+                    pass = c.GetComponentInParent<PassThroughVolume>() != null;
+                    if (_passThrough.Count > 256) _passThrough.Clear();
+                    _passThrough[c] = pass;
+                }
+                if (pass) Physics.IgnoreCollision(_cc, c, true); // re-applied each frame: a disabled collider loses the pair
             }
         }
 
@@ -275,6 +302,7 @@ namespace Project.FS.XR
                 dir.Normalize();
                 // Penetration is measured along the full direction; horizontally we need dist / cos.
                 push += dir * (dist + 0.002f);
+                LastPushedBy = c;
             }
             return push;
         }
@@ -289,8 +317,13 @@ namespace Project.FS.XR
             // pin, hose nozzle): they ride along with the held item, so the body would be pushed forever.
             foreach (var ib in c.GetComponentsInParent<InteractableBehaviour>()) if (ib.IsHeld) return false;
             if (c.GetComponentInParent<VRHand>() != null) return false;
+            var xi = c.GetComponentInParent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRBaseInteractable>();
+            if (xi != null && xi.isSelected) return false;                    // in a hand or a body socket (phone, belt): rides with the player
+            if (c.GetComponentInParent<PassThroughVolume>() != null) return false;   // coarse volumes (victim box): kneel beside the body
             return true;
         }
+
+        readonly RaycastHit[] _groundHits = new RaycastHit[16];
 
         bool HeadOverlapsVertically(Vector3 headPos)
         {
@@ -305,8 +338,17 @@ namespace Project.FS.XR
             Vector3 feet = transform.TransformPoint(new Vector3(headLocal.x, 0f, headLocal.z));
             Vector3 from = feet + Vector3.up * castUp;
             float reach = castUp + snapDistance + Mathf.Max(0f, -_verticalVelocity * dt);
-            if (Physics.SphereCast(from, radius * 0.9f, Vector3.down, out RaycastHit hit, reach, environmentMask, QueryTriggerInteraction.Ignore)
-                && hit.normal.y >= Mathf.Cos(slopeLimit * Mathf.Deg2Rad) && Blocks(hit.collider))
+            // Nearest blocking surface below (pass-through volumes, held items and hands are skipped, not stood on).
+            bool found = false; RaycastHit hit = default;
+            int hn = Physics.SphereCastNonAlloc(from, radius * 0.9f, Vector3.down, _groundHits, reach, environmentMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < hn; i++)
+            {
+                var h = _groundHits[i];
+                if (h.distance <= 0f && h.point == Vector3.zero) continue; // started inside it
+                if (!Blocks(h.collider) || (found && h.distance >= hit.distance)) continue;
+                hit = h; found = true;
+            }
+            if (found && hit.normal.y >= Mathf.Cos(slopeLimit * Mathf.Deg2Rad))
             {
                 float groundY = from.y - hit.distance - radius * 0.9f;
                 float dy = groundY - transform.position.y;

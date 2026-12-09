@@ -8,7 +8,9 @@
         "Project.FS.Environment",
         "Unity.AI.Navigation",
         "Unity.Animation.Rigging",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

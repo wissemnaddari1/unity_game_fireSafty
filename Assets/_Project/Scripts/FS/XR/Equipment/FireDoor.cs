@@ -39,6 +39,28 @@ namespace Project.FS.XR
         float _handleT;
         bool _open;
         float _npcCloseAt = -1f;
+        // VR hand drive (grip the handle and swing the leaf).
+        IInteractor _driver;
+        float _driveStart, _driveYaw0, _hand0;
+        bool _driveMoved;
+
+        /// <summary>The VR hand swinging the leaf by its handle (null otherwise).</summary>
+        public IInteractor DriverHand => _driver;
+        public Transform Hinge => hinge;
+        public Transform Handle => handle;
+        public float OpenAngleSigned => openAngle;
+
+        /// <summary>World direction the leaf (at its handle side) moves when it opens.</summary>
+        public Vector3 SwingDirection
+        {
+            get
+            {
+                if (hinge == null) return transform.forward;
+                Vector3 arm = transform.position - hinge.position; arm.y = 0f;
+                return Vector3.Cross(hinge.up, arm).normalized * Mathf.Sign(openAngle);
+            }
+        }
+        public float OpenAmount01 => hinge == null ? 0f : Mathf.Clamp01(Mathf.Abs(Mathf.DeltaAngle(_closedYaw, hinge.localEulerAngles.y)) / Mathf.Max(1f, Mathf.Abs(openAngle)));
 
         public FireDoorLink Link => link;
         public bool IsOpen => _open;
@@ -90,9 +112,62 @@ namespace Project.FS.XR
 
         protected override void OnUseStarted(IInteractor interactor)
         {
+            // VR grip on the handle: the hand swings the leaf (a quick grip / B-Y press without moving = open / close).
+            if (interactor != null && interactor.Kind == InteractorKind.XRController && interactor.AttachPoint != null && hinge != null)
+            {
+                _driver = interactor;
+                _driveStart = Time.time;
+                _driveMoved = false;
+                _driveYaw0 = hinge.localEulerAngles.y;
+                _hand0 = HandAngle(interactor.AttachPoint.position);
+                return;
+            }
             if (_open) Close(interactor, true);
             else Open(interactor, true);
         }
+
+        protected override void OnUseEnded(IInteractor interactor)
+        {
+            if (_driver == null || !ReferenceEquals(interactor, _driver)) return;
+            bool click = !_driveMoved && Time.time - _driveStart < 0.35f;
+            _driver = null;
+            if (click) { if (_open) Close(interactor, true); else Open(interactor, true); return; }
+            _targetYaw = hinge.localEulerAngles.y; // stays where the hand left it; the fire-door closer takes over
+            _openedAt = Time.time;
+        }
+
+        /// <summary>Yaw (degrees, hinge parent space) of a point around the hinge axis.</summary>
+        float HandAngle(Vector3 p)
+        {
+            Vector3 v = p - hinge.position;
+            if (hinge.parent != null) v = hinge.parent.InverseTransformDirection(v);
+            return Mathf.Atan2(v.x, v.z) * Mathf.Rad2Deg;
+        }
+
+        void DriveByHand()
+        {
+            float delta = Mathf.DeltaAngle(_hand0, HandAngle(_driver.AttachPoint.position));
+            if (Mathf.Abs(delta) > 2f) _driveMoved = true;
+            float rel = Mathf.Clamp(Mathf.DeltaAngle(_closedYaw, _driveYaw0 + delta), Mathf.Min(0f, openAngle), Mathf.Max(0f, openAngle));
+            float yaw = _closedYaw + rel;
+            var e = hinge.localEulerAngles;
+            hinge.localEulerAngles = new Vector3(e.x, yaw, e.z);
+            if (!_open && Mathf.Abs(rel) > 25f) Open(_driver, true);
+            else if (_open && Mathf.Abs(rel) < 5f) Close(_driver, true);
+            _targetYaw = yaw;
+            _openedAt = Time.time;
+        }
+
+        /// <summary>VR palm push on the leaf: opens it if pushed the way it swings.</summary>
+        public void PushOpen(IInteractor interactor, Vector3 push)
+        {
+            if (_open || hinge == null || _driver != null) return;
+            if (Vector3.Dot(SwingDirection, push) <= 0f) return; // pull side: grab the handle instead
+            Open(interactor, true);
+        }
+
+        /// <summary>Heat check (desktop: hover 0.8 s; VR: back of the hand on the leaf 0.8 s).</summary>
+        public void CheckHeat(IInteractor interactor) => Check(interactor);
 
         public void Open(IInteractor interactor, bool byPlayer)
         {
@@ -150,10 +225,13 @@ namespace Project.FS.XR
         void Update()
         {
             float dt = Time.deltaTime;
-            if (IsHovered && !_checkedThisHover && _hoverStart >= 0f && Time.time - _hoverStart > 0.8f) Check(HoverInteractor);
+            // Desktop look / hover check; VR checks with the back of the hand (VRDoorHands), never by pointing a ray.
+            if (IsHovered && !_checkedThisHover && _hoverStart >= 0f && Time.time - _hoverStart > 0.8f &&
+                (HoverInteractor == null || HoverInteractor.Kind != InteractorKind.XRController)) Check(HoverInteractor);
+            if (_driver != null) { if (_driver.AttachPoint == null) _driver = null; else DriveByHand(); }
 
             // Fire-door closer / NPC passage.
-            if (_open && ((IsFireDoor && !heldOpenByMagnet && Time.time - _openedAt > autoCloseDelay) || (_npcCloseAt > 0f && Time.time > _npcCloseAt)))
+            if (_driver == null && _open && ((IsFireDoor && !heldOpenByMagnet && Time.time - _openedAt > autoCloseDelay) || (_npcCloseAt > 0f && Time.time > _npcCloseAt)))
             {
                 _npcCloseAt = -1f;
                 _open = false;
