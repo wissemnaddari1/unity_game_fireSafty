@@ -8,6 +8,9 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.XR;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.XR.Hands;
+using UnityEngine.XR.Interaction.Toolkit.Attachment;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace Project.EditorTools
 {
@@ -341,6 +344,189 @@ namespace Project.EditorTools
                 origin.Camera.nearClipPlane = 0.02f;
             }
             xr.AddComponent<VRInputMap>();
+            BuildHandPoses();
+            BuildVRHands(xr, origin);
+            xr.AddComponent<VRRigSetup>();
+        }
+
+        // ------------------------------------------------------------------ V2: VR hands
+
+        const string HandPoseDir = "Assets/_Project/Resources/HandPoses";
+
+        /// <summary>
+        /// Grab poses (right hand, in the item's grip frame: +Y up, +Z item forward). Controller convention (OpenXR grip):
+        /// +Z where the straightened index points, +Y toward the thumb, +X to the right (back of the right hand / palm
+        /// of the left), origin = palm centre. Left hands use the mirror image (HandPoseAsset.Mirror).
+        /// </summary>
+        [MenuItem("Tools/VR/Build Hand Poses", priority = 30)]
+        public static void BuildHandPoses()
+        {
+            EditorKit.EnsureFolder(HandPoseDir);
+            //      kind              thumb index middle ring little  palm position (m)              rotation (deg)        squeeze
+            Pose("Default",           0.55f, 0.80f, 0.85f, 0.85f, 0.85f, new Vector3(0.025f, 0f, 0f), Vector3.zero, 0.15f);
+            Pose("Extinguisher",      0.60f, 0.85f, 0.92f, 0.92f, 0.92f, new Vector3(0.028f, -0.005f, 0f), Vector3.zero, 0.10f);
+            Pose("Hose",              0.55f, 0.45f, 0.88f, 0.92f, 0.92f, new Vector3(0.022f, -0.035f, -0.03f), new Vector3(-12f, 0f, 0f), 0.45f);
+            Pose("PinRing",           0.62f, 0.62f, 0.85f, 0.88f, 0.88f, new Vector3(0.02f, -0.015f, -0.045f), Vector3.zero, 0.05f);
+            Pose("BlanketCorner",     0.58f, 0.70f, 0.78f, 0.82f, 0.82f, new Vector3(0.03f, -0.01f, -0.02f), Vector3.zero, 0.10f);
+            Pose("Case",              0.62f, 0.90f, 0.95f, 0.95f, 0.95f, new Vector3(0.028f, -0.01f, 0f), Vector3.zero, 0.05f);
+            Pose("AED",               0.62f, 0.90f, 0.95f, 0.95f, 0.95f, new Vector3(0.028f, -0.01f, 0f), Vector3.zero, 0.05f);
+            Pose("Phone",             0.45f, 0.50f, 0.65f, 0.75f, 0.80f, new Vector3(0.025f, 0f, -0.01f), Vector3.zero, 0.05f);
+            Pose("DoorHandle",        0.58f, 0.80f, 0.86f, 0.88f, 0.88f, new Vector3(0.025f, -0.01f, 0f), Vector3.zero, 0.10f);
+            Pose("SmallItem",         0.52f, 0.62f, 0.68f, 0.72f, 0.76f, new Vector3(0.022f, -0.01f, -0.01f), Vector3.zero, 0.10f);
+            AssetDatabase.SaveAssets();
+        }
+
+        static void Pose(string kind, float t, float i, float m, float r, float l, Vector3 pos, Vector3 euler, float squeeze)
+        {
+            string path = HandPoseDir + "/" + kind + ".asset";
+            var a = AssetDatabase.LoadAssetAtPath<HandPoseAsset>(path);
+            bool create = a == null;
+            if (create) a = ScriptableObject.CreateInstance<HandPoseAsset>();
+            a.thumb = t; a.index = i; a.middle = m; a.ring = r; a.little = l;
+            a.rightPosition = pos; a.rightEuler = euler; a.squeeze = squeeze;
+            if (create) AssetDatabase.CreateAsset(a, path); else EditorUtility.SetDirty(a);
+        }
+
+        /// <summary>
+        /// The starter casters only see Default (near: mask 1) / Default|UI|31 (far), but every piece of equipment, door
+        /// and victim lives on the Interactable / NPC layers: nothing was grabbable in VR. Near grab, poke and far ray now
+        /// see Interactable + NPC; the far ray also hits Environment so walls occlude it. Teleport keeps its own mask.
+        /// </summary>
+        static void WidenInteractionMasks(Transform ctrl)
+        {
+            int add = 0;
+            foreach (var l in new[] { "Interactable", "NPC" }) { int li = LayerMask.NameToLayer(l); if (li >= 0) add |= 1 << li; }
+            int env = LayerMask.NameToLayer("Environment");
+            foreach (var mb in ctrl.GetComponentsInChildren<MonoBehaviour>(true))
+            {
+                if (mb == null || mb.GetComponentInParent<UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation.TeleportationProvider>() != null) continue;
+                if (mb.gameObject.name.Contains("Teleport")) continue;
+                var so = new SerializedObject(mb);
+                bool changed = false;
+                foreach (var name in new[] { "m_PhysicsLayerMask", "m_RaycastMask" })
+                {
+                    var prop = so.FindProperty(name);
+                    if (prop == null || prop.propertyType != SerializedPropertyType.LayerMask) continue;
+                    int v = prop.intValue | add;
+                    if (name == "m_RaycastMask" && env >= 0) v |= 1 << env;
+                    if (v != prop.intValue) { prop.intValue = v; changed = true; }
+                }
+                if (changed) so.ApplyModifiedPropertiesWithoutUndo();
+            }
+        }
+
+        /// <summary>
+        /// Realistic hands replace the controller models: a VRHand per side under Camera Offset (follows the tracked
+        /// controller, stopped by geometry), the rigged XR Hands model with skin, a forearm stub and a short sleeve,
+        /// the grab attach (the near-far interactor's attach controller follows it), the poke point on the index tip,
+        /// and XR Hands skeleton driving when hand tracking is active.
+        /// </summary>
+        static void BuildVRHands(GameObject xr, XROrigin origin)
+        {
+            var skin = EditorKit.Mat("Skin_Medium", new Color(0.80f, 0.60f, 0.46f), 0.45f);
+            var sleeve = EditorKit.Mat("Player_Sleeve", new Color(0.16f, 0.22f, 0.34f), 0.25f);
+            var cuff = EditorKit.Mat("Player_Cuff", new Color(0.85f, 0.86f, 0.88f), 0.3f);
+            Transform space = origin.CameraFloorOffsetObject != null ? origin.CameraFloorOffsetObject.transform : origin.transform;
+            // The starter modality manager deactivates the controllers when no controller is tracked and has no hand
+            // objects: with hand tracking (Hand Interaction profile drives the same controllers) nothing could grab.
+            foreach (var mm in xr.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Inputs.XRInputModalityManager>(true))
+                mm.enabled = false;
+            int playerLayer = ProjectSetup.Layer("Player");
+            int block = ~0;
+            foreach (var l in new[] { "Player", "Fire", "Smoke", "UI", "Ignore Raycast", "TransparentFX", "Teleport" })
+            {
+                int li = LayerMask.NameToLayer(l);
+                if (li >= 0) block &= ~(1 << li);
+            }
+            foreach (bool right in new[] { false, true })
+            {
+                string side = right ? "Right" : "Left", s = right ? "R" : "L";
+                Transform ctrl = FindDeep(xr.transform, side + " Controller");
+                if (ctrl == null) { Debug.LogWarning("[PlayerRigBuilder] no " + side + " Controller: VR hand skipped"); continue; }
+                ctrl.gameObject.SetActive(true);
+                var nearFar = ctrl.GetComponentInChildren<NearFarInteractor>(true);
+                var poke = ctrl.GetComponentInChildren<XRPokeInteractor>(true);
+                if (poke != null) foreach (var r in poke.GetComponentsInChildren<Renderer>(true)) r.enabled = false; // the index fingertip is the poke visual
+                WidenInteractionMasks(ctrl);
+
+                // Controller models off (interactors and their line visuals stay).
+                var hidden = new System.Text.StringBuilder();
+                foreach (var t in ctrl.GetComponentsInChildren<Transform>(true))
+                {
+                    if (t == ctrl || !t.name.Contains("Controller") || t.name.Contains("Stabilized")) continue;
+                    if (t.GetComponentInChildren<XRBaseInteractor>(true) != null) continue;
+                    if (t.GetComponentInChildren<Renderer>(true) == null) continue;
+                    t.gameObject.SetActive(false);
+                    hidden.Append(t.name).Append(' ');
+                }
+
+                var handGo = new GameObject("VRHand_" + s);
+                handGo.transform.SetParent(space, false);
+                var rb = handGo.AddComponent<Rigidbody>();
+                rb.isKinematic = true; rb.useGravity = false;
+                var palm = handGo.AddComponent<SphereCollider>();
+                palm.radius = 0.04f; palm.center = new Vector3(right ? -0.01f : 0.01f, 0f, 0.01f);
+                palm.isTrigger = true; // touch volume; walls stop the hand by its sweep, it never shoves props it releases
+
+                // Wrist pivot: fingers along +Z (controller forward), back of the hand toward +X (right) / -X (left).
+                var wrist = EditorKit.Pivot("Wrist", handGo.transform, new Vector3(right ? 0.022f : -0.022f, -0.012f, -0.075f), new Vector3(0f, 0f, right ? -90f : 90f));
+                var poser = HandModel(wrist, s, right, skin);
+                EditorKit.Part(s + "_ForearmSkin", PrimitiveType.Capsule, wrist, new Vector3(0f, -0.004f, -0.085f), new Vector3(0.056f, 0.085f, 0.048f), skin, new Vector3(90f, 0f, 0f), castShadows: false);
+                EditorKit.Part(s + "_SleeveCuff", PrimitiveType.Cylinder, wrist, new Vector3(0f, -0.004f, -0.165f), new Vector3(0.082f, 0.012f, 0.074f), cuff, new Vector3(90f, 0f, 0f), castShadows: false);
+                EditorKit.Part(s + "_Sleeve", PrimitiveType.Cylinder, wrist, new Vector3(0f, -0.004f, -0.235f), new Vector3(0.09f, 0.06f, 0.082f), sleeve, new Vector3(90f, 0f, 0f), castShadows: false);
+                var grip = EditorKit.Pivot("GripAttach", handGo.transform, Vector3.zero);
+
+                var events = handGo.AddComponent<XRHandTrackingEvents>();
+                events.handedness = right ? UnityEngine.XR.Hands.Handedness.Right : UnityEngine.XR.Hands.Handedness.Left;
+                XRHandSkeletonDriver driver = null;
+                if (poser != null)
+                {
+                    driver = poser.gameObject.AddComponent<XRHandSkeletonDriver>();
+                    var dso = new SerializedObject(driver);
+                    dso.FindProperty("m_XRHandTrackingEvents").objectReferenceValue = events;
+                    dso.FindProperty("m_RootTransform").objectReferenceValue = poser.transform;
+                    dso.ApplyModifiedPropertiesWithoutUndo();
+                    var missing = new System.Collections.Generic.List<string>();
+                    XRHandSkeletonDriverUtility.FindJointsFromRoot(driver, missing);
+                    if (missing.Count > 0) Debug.LogWarning("[PlayerRigBuilder] hand joints not found: " + string.Join(",", missing));
+                    driver.enabled = false; // VRHand enables it while the hand is tracked
+                }
+
+                Transform pokePoint = null;
+                if (poser != null && poser.IndexTip != null)
+                {
+                    pokePoint = new GameObject("PokePoint").transform;
+                    pokePoint.SetParent(poser.IndexTip, false);
+                }
+
+                var vrHand = handGo.AddComponent<VRHand>();
+                var so = new SerializedObject(vrHand);
+                so.FindProperty("hand").enumValueIndex = (int)(right ? Project.Core.Handedness.Right : Project.Core.Handedness.Left);
+                so.FindProperty("blockMask").intValue = block;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                EditorKit.Wire(vrHand, "tracked", ctrl);
+                EditorKit.Wire(vrHand, "poser", poser);
+                EditorKit.Wire(vrHand, "grabInteractor", nearFar);
+                EditorKit.Wire(vrHand, "pokeInteractor", poke);
+                EditorKit.Wire(vrHand, "gripAttach", grip);
+                EditorKit.Wire(vrHand, "skeletonDriver", driver);
+                EditorKit.Wire(vrHand, "trackingEvents", events);
+                if (playerLayer >= 0) EditorKit.SetLayerRecursive(handGo, playerLayer);
+
+                if (nearFar != null)
+                {
+                    var iac = nearFar.GetComponent<InteractionAttachController>();
+                    if (iac != null) EditorKit.Wire(iac, "m_TransformToFollow", grip);
+                    else Debug.LogWarning("[PlayerRigBuilder] " + side + " near-far interactor has no InteractionAttachController");
+                }
+                if (poke != null && pokePoint != null)
+                {
+                    var pso = new SerializedObject(poke);
+                    pso.FindProperty("m_AttachTransform").objectReferenceValue = pokePoint;
+                    pso.ApplyModifiedPropertiesWithoutUndo();
+                }
+                Debug.Log("[PlayerRigBuilder] VR hand " + s + ": nearFar=" + (nearFar != null) + " poke=" + (poke != null) + " poser=" + (poser != null) + " hidden: " + hidden);
+            }
         }
 
         static Material FadeMaterial()

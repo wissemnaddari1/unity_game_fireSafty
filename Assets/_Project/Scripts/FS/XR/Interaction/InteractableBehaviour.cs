@@ -104,6 +104,13 @@ namespace Project.FS.XR
 
         protected virtual void OnAfterRelease(bool docked) { }
 
+        /// <summary>Parts of another item (hose, pin): never dock in a bracket nor drop on their own.</summary>
+        protected void MarkAsAttachedPart()
+        {
+            snapToBrackets = false;
+            dropWithPhysics = false;
+        }
+
         /// <summary>Runtime label for items created in code (victims, NPC helpers).</summary>
         public void SetLabel(string name, string tooltip)
         {

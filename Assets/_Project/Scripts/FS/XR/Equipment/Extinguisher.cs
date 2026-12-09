@@ -40,6 +40,9 @@ namespace Project.FS.XR
         [SerializeField] AudioSource oneShotAudio;
         [SerializeField] AudioClip pinClip;
         [SerializeField] AudioClip emptyClip;
+        [Header("VR")]
+        [Tooltip("Second-hand grip on the hose / nozzle (VR). Optional.")]
+        [SerializeField] ExtinguisherHose hoseGrip;
 
         readonly int[] _nodes = new int[24];
         readonly Vector3[] _hosePts = new Vector3[14];
@@ -66,6 +69,9 @@ namespace Project.FS.XR
         public float TargetAimHeight01 => _targetAimH;
         public float TargetDistance => _targetDistance;
         public Transform Nozzle => nozzle;
+        public Transform NozzlePivot => nozzlePivot;
+        public ExtinguisherHose HoseGrip => hoseGrip;
+        public ExtinguisherPin PinPart => pin;
         public string SecondaryLabel => PinPulled ? null : "Pull pin";
 
         /// <summary>Raised when a PASS attempt ends (release / empty): (extinguisher, score 0-100, flags).</summary>
@@ -87,6 +93,9 @@ namespace Project.FS.XR
         }
 
         public void Secondary(IInteractor interactor) => PullPin(interactor);
+
+        /// <summary>Runtime wiring of the VR hose grip (added by the VR setup when the prefab has none).</summary>
+        public void SetHoseGrip(ExtinguisherHose h) => hoseGrip = h;
 
         public void PullPin(IInteractor interactor)
         {
@@ -174,6 +183,8 @@ namespace Project.FS.XR
                 {
                     _hapticAcc = 0f;
                     Holder?.SendHaptic(0.12f + 0.18f * p, 0.1f);
+                    // Recoil in the hand on the hose (VR): the jet pushes back on the nozzle.
+                    if (hoseGrip != null && hoseGrip.Holder != null) hoseGrip.Holder.SendHaptic(0.2f + 0.3f * p, 0.1f);
                 }
                 _tickAcc += dt;
                 while (_tickAcc >= TickInterval)
@@ -218,7 +229,7 @@ namespace Project.FS.XR
             if (nozzlePivot == null) return;
             float k = 1f - Mathf.Exp(-10f * dt);
             Vector3 wantPos = IsHeld && aimPose != null ? aimPose.localPosition : _nozzleRestPos;
-            nozzlePivot.localPosition = Vector3.Lerp(nozzlePivot.localPosition, wantPos, k);
+            if (hoseGrip == null || !hoseGrip.HeldByHand) nozzlePivot.localPosition = Vector3.Lerp(nozzlePivot.localPosition, wantPos, k);
             var di = DesktopInteractor.Active;
             if (IsHeld && di != null && ReferenceEquals(Holder, di))
             {
@@ -231,9 +242,15 @@ namespace Project.FS.XR
                     nozzlePivot.rotation = Quaternion.Slerp(nozzlePivot.rotation, want, 1f - Mathf.Exp(-18f * dt));
                 }
             }
+            else if (hoseGrip != null && hoseGrip.TryGetNozzlePose(nozzlePivot, out Vector3 hp, out Quaternion hr))
+            {
+                // VR, second hand on the hose: the nozzle is where that hand is, aimed where it points.
+                float kh = 1f - Mathf.Exp(-30f * dt);
+                nozzlePivot.SetPositionAndRotation(Vector3.Lerp(nozzlePivot.position, hp, kh), Quaternion.Slerp(nozzlePivot.rotation, hr, kh));
+            }
             else
             {
-                // VR / resting: the nozzle follows the aim pose (held) or hangs in its holder.
+                // VR one hand / resting: the nozzle follows the aim pose (held) or hangs in its holder.
                 Quaternion want = IsHeld && aimPose != null ? aimPose.localRotation : _nozzleRest;
                 nozzlePivot.localRotation = Quaternion.Slerp(nozzlePivot.localRotation, want, k);
             }

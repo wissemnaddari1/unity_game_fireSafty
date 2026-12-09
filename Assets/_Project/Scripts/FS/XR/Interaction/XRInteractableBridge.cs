@@ -31,7 +31,14 @@ namespace Project.FS.XR
                     }
                 }
             }
-            public Transform AttachPoint => Source.transform;
+            public Transform AttachPoint
+            {
+                get
+                {
+                    var a = Source.GetAttachTransform(null); // the grab attach (follows the physical VR hand)
+                    return a != null ? a : Source.transform;
+                }
+            }
             public Transform ViewOrigin => Source.transform;
             public void SendHaptic(float amplitude, float duration)
             {

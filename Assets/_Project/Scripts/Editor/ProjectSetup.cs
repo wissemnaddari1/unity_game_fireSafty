@@ -27,7 +27,9 @@ namespace Project.EditorTools
         static readonly HashSet<string> s_Profiles = new HashSet<string>
         {
             "OculusTouchControllerProfile", "MetaQuestTouchPlusControllerProfile", "MetaQuestTouchProControllerProfile",
-            "ValveIndexControllerProfile", "HTCViveControllerProfile", "KHRSimpleControllerProfile", "HandInteractionProfile"
+            "ValveIndexControllerProfile", "HTCViveControllerProfile", "KHRSimpleControllerProfile", "HandInteractionProfile",
+            // V2 hand tracking: XR Hands joints, Meta aim (pinch), hand grip/aim/pinch/poke poses for the Hand Interaction profile.
+            "HandTracking", "MetaHandTrackingAim", "HandCommonPosesInteraction"
         };
 
         [MenuItem("Tools/Setup/1. Configure Project", priority = 1)]

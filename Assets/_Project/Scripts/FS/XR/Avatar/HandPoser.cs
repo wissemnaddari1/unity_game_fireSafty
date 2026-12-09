@@ -33,6 +33,12 @@ namespace Project.FS.XR
             /* Point      */ new[] { 26f, 26f, 28f,   4f, 4f, 3f,   66f, 80f, 50f,   68f, 82f, 52f,   70f, 84f, 54f },
         };
 
+        // Full fist (curl = 1) per joint; curl 0 = Open. Used by the continuous (VR) finger curls.
+        static readonly float[] s_Fist = { 34f, 36f, 44f,   80f, 95f, 62f,   82f, 97f, 64f,   84f, 98f, 66f,   86f, 100f, 68f };
+
+        readonly float[] _curls = new float[5];
+        bool _useCurls;
+
         Transform[] _joints;
         Quaternion[] _rest;
         Vector3[] _axis;
@@ -80,7 +86,23 @@ namespace Project.FS.XR
             for (int j = 0; j < 15; j++) _current[j] = s_Poses[(int)_target][j];
         }
 
-        public void SetPose(HandPose pose) => _target = pose;
+        public void SetPose(HandPose pose) { _target = pose; _useCurls = false; }
+
+        /// <summary>Continuous finger curls (0 open .. 1 fist): thumb, index, middle, ring, little. VR controllers / grab poses.</summary>
+        public void SetCurls(float thumb, float index, float middle, float ring, float little)
+        {
+            _curls[0] = Mathf.Clamp01(thumb); _curls[1] = Mathf.Clamp01(index); _curls[2] = Mathf.Clamp01(middle);
+            _curls[3] = Mathf.Clamp01(ring); _curls[4] = Mathf.Clamp01(little);
+            _useCurls = true;
+        }
+
+        public bool UsingCurls => _useCurls;
+
+        /// <summary>Current flexion (degrees) of a joint, 0..14 (finger * 3 + phalanx). Tests read it.</summary>
+        public float JointAngle(int j) => _current[j];
+
+        /// <summary>Target flexion for a joint from the curls (pure, testable).</summary>
+        public static float CurlAngle(int joint, float curl) => Mathf.Lerp(s_Poses[(int)HandPose.Open][joint], s_Fist[joint], Mathf.Clamp01(curl));
 
         /// <summary>Jump to a pose now (edit mode, tests, first frame).</summary>
         public void ApplyImmediate(HandPose pose)
@@ -98,7 +120,8 @@ namespace Project.FS.XR
             var target = s_Poses[(int)_target];
             for (int j = 0; j < 15; j++)
             {
-                float goal = target[j] + (j >= 3 ? Squeeze * 10f : Squeeze * 4f);
+                float baseAngle = _useCurls ? CurlAngle(j, _curls[j / 3]) : target[j];
+                float goal = baseAngle + (j >= 3 ? Squeeze * 10f : Squeeze * 4f);
                 _current[j] = Mathf.Lerp(_current[j], goal, k);
             }
             Write();

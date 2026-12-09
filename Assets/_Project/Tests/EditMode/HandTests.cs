@@ -17,7 +17,15 @@ namespace Project.Tests
             try
             {
                 var posers = rig.GetComponentsInChildren<HandPoser>(true);
-                Assert.AreEqual(2, posers.Length, "left and right rigged hands expected on the first-person arms");
+                int fp = 0, vr = 0;
+                foreach (var h in posers)
+                {
+                    if (h.GetComponentInParent<FirstPersonArms>(true) != null) fp++;
+                    if (h.GetComponentInParent<VRHand>(true) != null) vr++;
+                }
+                Assert.AreEqual(2, fp, "left and right rigged hands expected on the first-person arms");
+                Assert.AreEqual(2, vr, "left and right rigged VR hands expected");
+                Assert.AreEqual(4, posers.Length);
                 foreach (var h in posers)
                 {
                     var smr = h.GetComponentInChildren<SkinnedMeshRenderer>(true);
