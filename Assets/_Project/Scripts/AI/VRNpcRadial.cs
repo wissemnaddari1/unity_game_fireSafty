@@ -135,7 +135,7 @@ namespace Project.AI
             }
             // Keep it while a hand reaches toward it.
             if (_target != null && Visible)
-                foreach (var h in new[] { VRHand.Left, VRHand.Right })
+                foreach (var h in VRHand.Both)
                     if (h != null && (h.IndexTip.position - _panel.position).sqrMagnitude < 0.3f * 0.3f) _lastSeen = Time.time;
             bool show = _target != null && Time.time - _lastSeen < HideAfter && _target.CanInteract(null);
             if (show != Visible) _panel.gameObject.SetActive(show);

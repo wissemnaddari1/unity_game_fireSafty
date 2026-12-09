@@ -37,7 +37,7 @@ namespace Project.Tests
 
         /// <summary>Fingertip press; the button may be gone afterwards (page changed, level reloaded), so the press is
         /// recorded by its event and the button is not touched again.</summary>
-        static IEnumerator Poke(VRHand hand, VRPokeButton b)
+        internal static IEnumerator Poke(VRHand hand, VRPokeButton b)
         {
             hand.GripOverride = 1f;
             hand.TriggerOverride = 0f;

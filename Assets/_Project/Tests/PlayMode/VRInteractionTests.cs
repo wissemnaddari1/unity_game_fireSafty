@@ -85,7 +85,7 @@ namespace Project.Tests
         }
 
         /// <summary>Screenshot with the head turned to look at a point (the player glancing down at the work), then turned back.</summary>
-        static IEnumerator ShotLooking(string name, Vector3 at)
+        internal static IEnumerator ShotLooking(string name, Vector3 at)
         {
             var head = VRTestRig.Head;
             Quaternion keep = head.localRotation;

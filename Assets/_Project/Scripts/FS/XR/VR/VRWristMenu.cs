@@ -89,8 +89,8 @@ namespace Project.FS.XR
             bg.GetComponent<Renderer>().sharedMaterial = RuntimeMaterials.Lit(new Color(0.06f, 0.08f, 0.11f));
             var t = new GameObject("Title");
             t.transform.SetParent(_panel, false);
+            // TextMeshPro reads from its -Z side: the panel's -Z is the side facing the player, so no turn here.
             t.transform.localPosition = new Vector3(0f, 0.008f, -0.001f);
-            t.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             _title = t.AddComponent<TextMeshPro>();
             _title.fontSize = 0.12f; _title.alignment = TextAlignmentOptions.Center; _title.color = Color.white;
             _title.rectTransform.sizeDelta = new Vector2(0.15f, 0.02f);
@@ -172,13 +172,20 @@ namespace Project.FS.XR
         void Label(Transform button, string text)
         {
             var go = new GameObject("Label");
+            go.layer = button.gameObject.layer;
             go.transform.SetParent(button, false);
-            go.transform.localPosition = new Vector3(0f, 0f, 0.0045f);
+            // In front of the cap's face (cap depth 0.008, centred), readable from the press side (+Z of the button).
+            go.transform.localPosition = new Vector3(0f, 0f, 0.0055f);
+            go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             var tmp = go.AddComponent<TextMeshPro>();
-            tmp.text = text; tmp.fontSize = 0.075f; tmp.alignment = TextAlignmentOptions.Center; tmp.color = Color.white;
-            tmp.enableAutoSizing = true; tmp.fontSizeMin = 0.03f; tmp.fontSizeMax = 0.075f;
-            tmp.rectTransform.sizeDelta = new Vector2(ButtonW * 0.92f, ButtonH * 0.9f);
             if (UiFont != null) tmp.font = UiFont;
+            tmp.rectTransform.sizeDelta = new Vector2(ButtonW * 0.92f, ButtonH * 0.9f);
+            tmp.text = text;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.color = Color.white;
+            tmp.textWrappingMode = TextWrappingModes.Normal;
+            // Fixed size (shorter for long labels) instead of auto-size: stable and cheap.
+            tmp.fontSize = text.Length > 12 ? 0.05f : text.Length > 8 ? 0.06f : 0.075f;
         }
 
         static void Do(Item it)

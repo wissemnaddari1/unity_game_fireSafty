@@ -104,7 +104,7 @@ namespace Project.FS.XR
         void FromRay(IXRInteractor who)
         {
             // Far presses only: a near grab is handled by the fingertip.
-            foreach (var h in new[] { VRHand.Left, VRHand.Right })
+            foreach (var h in VRHand.Both)
                 if (h != null && ReferenceEquals(h.GrabInteractor, who) && Vector3.Distance(h.PalmPosition, Face) < 0.25f) return;
             Press(who is IXRSelectInteractor si ? XRInteractableBridge.For(si) : null, null);
         }

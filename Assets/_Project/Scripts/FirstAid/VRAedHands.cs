@@ -254,7 +254,7 @@ namespace Project.FirstAid
             var v = _aed.Patient;
             if (v != null)
             {
-                foreach (var h in new[] { VRHand.Left, VRHand.Right })
+                foreach (var h in VRHand.Both)
                     if (h != null && TouchesBody(v, h.PalmPosition))
                     {
                         DecisionLog.Shared.Add("FA_AED_TOUCHING", "touching the victim during the shock", DecisionSeverity.Error, "AED");

@@ -48,7 +48,7 @@ namespace Project.FS.XR
 
         Vector3 HandPoint(UnityEngine.XR.Interaction.Toolkit.Interactors.IXRSelectInteractor i)
         {
-            foreach (var h in new[] { VRHand.Left, VRHand.Right })
+            foreach (var h in VRHand.Both)
                 if (h != null && ReferenceEquals(h.GrabInteractor, i)) return h.PalmPosition;
             return i.GetAttachTransform(_grab).position;
         }

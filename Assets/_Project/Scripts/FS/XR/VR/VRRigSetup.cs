@@ -29,7 +29,7 @@ namespace Project.FS.XR
             foreach (var g in FindObjectsByType<XRGrabInteractable>(FindObjectsInactive.Include)) Prepare(g);
             foreach (var s in FindObjectsByType<XRSimpleInteractable>(FindObjectsInactive.Include)) PreparePressable(s);
             foreach (var c in FindObjectsByType<EquipmentCase>(FindObjectsInactive.Include)) AddLidHandle(c);
-            foreach (var h in new[] { VRHand.Left, VRHand.Right })
+            foreach (var h in VRHand.Both)
                 if (h != null && h.GetComponent<VRDoorHands>() == null) h.gameObject.AddComponent<VRDoorHands>();
             LevelPrepared?.Invoke();
         }
@@ -204,7 +204,7 @@ namespace Project.FS.XR
             if (a.isCanceled) { IgnoreBody(g, false); return; }
             // Pushed out of furniture and its throw clamped to the hand's real motion once XRI has detached it.
             float handSpeed = 0f;
-            foreach (var h in new[] { VRHand.Left, VRHand.Right })
+            foreach (var h in VRHand.Both)
                 if (h != null && h.GrabInteractor != null && ReferenceEquals(h.GrabInteractor, a.interactorObject)) handSpeed = h.TrackedVelocity.magnitude;
             s_Depen[g] = new Pending { frame = Time.frameCount, time = Time.time, maxSpeed = handSpeed * 1.5f + 0.5f };
             if (!s_Clearing.Contains(g)) s_Clearing.Add(g); // body collisions come back once it is clear of the body

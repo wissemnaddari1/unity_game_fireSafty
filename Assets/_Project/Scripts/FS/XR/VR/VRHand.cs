@@ -84,6 +84,10 @@ namespace Project.FS.XR
         public static VRHand Right => s_Right;
         public static VRHand Get(Handedness h) => h == Handedness.Left ? s_Left : s_Right;
 
+        static readonly VRHand[] s_Both = new VRHand[2];
+        /// <summary>Left and right hands (either may be null) in a shared array: per-frame loops allocate nothing.</summary>
+        public static VRHand[] Both { get { s_Both[0] = s_Left; s_Both[1] = s_Right; return s_Both; } }
+
         void Awake()
         {
             string side = hand == Handedness.Left ? "{LeftHand}" : "{RightHand}";
