@@ -14,7 +14,7 @@ namespace Project.FS.XR
     public static class HeadsetDetector
     {
         public const string PrefKey = "platform.mode";        // 0 auto, 1 desktop, 2 vr
-        public const string DevSimulatorPref = "dev.xrsim";   // 1 = use the XR Device Simulator when no headset
+        public const string DevSimulatorPref = "dev.xrsim";   // 1 = XR Interaction Simulator when no headset (editor default), 0 = Desktop
 
         static readonly List<XRDisplaySubsystem> s_Displays = new List<XRDisplaySubsystem>(2);
 
@@ -49,7 +49,13 @@ namespace Project.FS.XR
             }
         }
 
-        public static bool DevSimulatorFlag => PlayerPrefs.GetInt(DevSimulatorPref, 0) == 1;
+        /// <summary>
+        /// Auto without a headset: the XR Interaction Simulator (VR driven by mouse + keyboard) in the Unity editor,
+        /// Desktop in a build and in batch tests. The "dev.xrsim" PlayerPref overrides it (0 = Desktop, 1 = simulator).
+        /// </summary>
+        public static bool DevSimulatorFlag => PlayerPrefs.GetInt(DevSimulatorPref, SimulatorByDefault ? 1 : 0) == 1;
+
+        public static bool SimulatorByDefault => Application.isEditor && !Application.isBatchMode;
 
         /// <summary>The startup platform (PlayerModeController swaps a forced VR without a headset for the simulator outside batch mode).</summary>
         public static StartupPlatform Decide(StartupPlatform? forced, string[] args, StartupPlatform inspector, bool headset, bool devSimulator)

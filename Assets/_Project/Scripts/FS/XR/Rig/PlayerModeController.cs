@@ -10,7 +10,7 @@ namespace Project.FS.XR
     /// <summary>
     /// Chooses VR or Desktop at startup and enables only the matching rig. Auto = VR when an OpenXR headset is
     /// running (loader initialised + XRDisplaySubsystem running, see <see cref="HeadsetDetector"/>), Desktop
-    /// otherwise (or the XR Device Simulator when the dev flag is on). The main menu can force either mode;
+    /// otherwise; in the Unity editor, without a headset, the XR Interaction Simulator (see <see cref="HeadsetDetector.DevSimulatorFlag"/>). The main menu can force either mode;
     /// command line -desktop / -vr / -xrsim. In VR the desktop body (avatar, first-person arms, third-person
     /// camera) is disabled: the player is only the head camera, two hands and an invisible capsule.
     /// Warp() places the player for Demo Mode and level starts (VR: the head lands on the spawn, facing its yaw).
@@ -58,7 +58,8 @@ namespace Project.FS.XR
             var mode = HeadsetDetector.Decide(forced, Environment.GetCommandLineArgs(), startup, headset, HeadsetDetector.DevSimulatorFlag);
             // A forced VR without a headset is still playable through the simulator (batch tests drive poses directly).
             if (mode == StartupPlatform.VR && !headset && !Application.isBatchMode) mode = StartupPlatform.VRSimulator;
-            _autoChosen = !forced.HasValue && startup == StartupPlatform.Auto && mode == StartupPlatform.Desktop;
+            // Auto picked Desktop or the simulator: a headset that starts late still takes over.
+            _autoChosen = !forced.HasValue && startup == StartupPlatform.Auto && (mode == StartupPlatform.Desktop || mode == StartupPlatform.VRSimulator);
             _lateDetectUntil = Time.unscaledTime + lateDetectSeconds;
             Apply(mode);
         }
@@ -79,13 +80,14 @@ namespace Project.FS.XR
 
         void OnDestroy()
         {
-            if (Instance == this) Instance = null;
+            if (Instance == this) { Instance = null; KeyInput.KeyboardDrivesSimulator = false; }
         }
 
         public void Apply(StartupPlatform mode)
         {
             bool vr = mode == StartupPlatform.VR || mode == StartupPlatform.VRSimulator;
             UsingSimulator = mode == StartupPlatform.VRSimulator;
+            KeyInput.KeyboardDrivesSimulator = UsingSimulator;
             Platform = vr ? PlatformMode.VR : PlatformMode.Desktop;
 
             // Desktop root holds the avatar mesh, first-person arms, CharacterController and Cinemachine cameras:
@@ -94,9 +96,15 @@ namespace Project.FS.XR
             if (desktopCameraRoot != null) desktopCameraRoot.SetActive(!vr);
             if (xrRoot != null) xrRoot.SetActive(vr);
             if (cameraSwitcher != null) cameraSwitcher.SetPlatform(Platform);
+            // Real headset vs simulator changes where the eye height comes from (runtime floor vs camera offset).
+            var body = vr ? VRBody : null;
+            if (body != null) body.ApplyTrackingMode(ComfortSettings.Current.seated);
 
             if (UsingSimulator && _simulatorInstance == null && xrDeviceSimulatorPrefab != null)
+            {
                 _simulatorInstance = Instantiate(xrDeviceSimulatorPrefab);
+                _simulatorInstance.AddComponent<VRSimulatorLimits>(); // no flying on the up/down keys
+            }
             if (!UsingSimulator && _simulatorInstance != null)
             {
                 Destroy(_simulatorInstance);

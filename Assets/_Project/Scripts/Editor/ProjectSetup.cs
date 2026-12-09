@@ -45,20 +45,22 @@ namespace Project.EditorTools
             Debug.Log("[Setup] Project configured (Player, layers, URP tiers, OpenXR, comfort).");
         }
 
-        [MenuItem("Tools/Setup/2. Import XR Samples (Starter Assets + Device Simulator)", priority = 2)]
+        [MenuItem("Tools/Setup/2. Import XR Samples (Starter Assets + XR Interaction Simulator)", priority = 2)]
         public static void ImportXRSamples()
         {
             int imported = 0;
             foreach (var sample in Sample.FindByPackage("com.unity.xr.interaction.toolkit", null))
             {
-                if (sample.displayName != "Starter Assets" && sample.displayName != "XR Device Simulator") continue;
+                // XR Interaction Simulator: the editor's VR test bench (headset, controllers and hands from mouse + keyboard).
+                // XR Device Simulator: the legacy one, kept as the rig's fallback.
+                if (sample.displayName != "Starter Assets" && sample.displayName != "XR Interaction Simulator" && sample.displayName != "XR Device Simulator") continue;
                 if (sample.isImported) { imported++; continue; }
                 if (sample.Import(Sample.ImportOptions.OverridePreviousImports)) imported++;
                 else Debug.LogWarning("[Setup] Could not import XRI sample " + sample.displayName);
             }
             ImportTmpEssentials();
             AssetDatabase.Refresh();
-            Debug.Log($"[Setup] XRI samples ready: {imported}/2");
+            Debug.Log($"[Setup] XRI samples ready: {imported}/3");
         }
 
         /// <summary>

@@ -19,7 +19,7 @@ namespace Project.EditorTools
     ///  - XR Origin (XRI Starter Assets rig: controllers, teleport, snap turn, grab) + ComfortApplier
     ///  - Desktop player: CharacterController, first-person arms, placeholder humanoid avatar,
     ///    Cinemachine first-person and third-person (shoulder, collision) cameras
-    ///  - PlayerModeController picking VR / XR Device Simulator / desktop at runtime
+    ///  - PlayerModeController picking VR / XR Interaction Simulator / desktop at runtime
     ///  - FS-T1 debug panel (F1)
     /// </summary>
     public static class PlayerRigBuilder
@@ -40,7 +40,7 @@ namespace Project.EditorTools
 
             // ---------- XR ----------
             GameObject xr = BuildXR(root.transform);
-            var simulator = FindPrefab("XR Device Simulator");
+            var simulator = FindPrefab("XR Interaction Simulator") ?? FindPrefab("XR Device Simulator");
 
             // ---------- desktop camera (driven by Cinemachine) ----------
             var camGo = new GameObject("DesktopCamera");
@@ -200,7 +200,7 @@ namespace Project.EditorTools
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
             Object.DestroyImmediate(root);
             Debug.Log("[PlayerRigBuilder] Saved " + PrefabPath + (hasOrigin ? " (XR Origin OK)" : " (no XR Origin!)") +
-                      (simulator != null ? " (XR Device Simulator OK)" : " (no simulator)"));
+                      (simulator != null ? " (" + simulator.name + " OK)" : " (no simulator)"));
             return prefab;
         }
 

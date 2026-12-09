@@ -22,6 +22,25 @@ namespace Project.Tests
         }
 
         [Test]
+        public void SimulatorDefault_OnlyInTheInteractiveEditor()
+        {
+            // Batch runs (tests, CI) and builds keep Desktop as the no-headset default; Play in the editor simulates VR.
+            Assert.IsFalse(HeadsetDetector.SimulatorByDefault, "batch mode must not default to the simulator");
+        }
+
+        [Test]
+        public void SimulatorKeyboard_KeepsOnlyEscapeEnterAndFunctionKeysForTheGame()
+        {
+            var sim = new[] { UnityEngine.InputSystem.Key.W, UnityEngine.InputSystem.Key.Q, UnityEngine.InputSystem.Key.E,
+                UnityEngine.InputSystem.Key.Space, UnityEngine.InputSystem.Key.Digit1, UnityEngine.InputSystem.Key.H,
+                UnityEngine.InputSystem.Key.M, UnityEngine.InputSystem.Key.P, UnityEngine.InputSystem.Key.G, UnityEngine.InputSystem.Key.T };
+            foreach (var k in sim) Assert.IsFalse(Project.Core.KeyInput.PassesWhileSimulating(k), k + " belongs to the simulator");
+            var game = new[] { UnityEngine.InputSystem.Key.Escape, UnityEngine.InputSystem.Key.Enter, UnityEngine.InputSystem.Key.F1,
+                UnityEngine.InputSystem.Key.F3, UnityEngine.InputSystem.Key.F10, UnityEngine.InputSystem.Key.F12 };
+            foreach (var k in game) Assert.IsTrue(Project.Core.KeyInput.PassesWhileSimulating(k), k + " must still reach the game");
+        }
+
+        [Test]
         public void MenuChoice_WinsOverHeadsetAndCommandLine()
         {
             Assert.AreEqual(StartupPlatform.Desktop, HeadsetDetector.Decide(StartupPlatform.Desktop, new[] { "-vr" }, StartupPlatform.Auto, true, false));

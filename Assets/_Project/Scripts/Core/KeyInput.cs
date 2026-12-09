@@ -18,11 +18,23 @@ namespace Project.Core
 
         public static int VirtualPresses { get; private set; }
 
+        /// <summary>
+        /// True while the XR Interaction Simulator drives the headset and controllers from the keyboard (WASD, Q/E,
+        /// Space, 1-8, G, T, M...): the physical keyboard then feeds the simulator only, except Escape, Enter and
+        /// F1-F12, which the simulator does not use. Virtual presses (wrist menu) always pass.
+        /// </summary>
+        public static bool KeyboardDrivesSimulator { get; set; }
+
+        public static bool PassesWhileSimulating(Key k) => k == Key.Escape || k == Key.Enter || ((int)k >= (int)Key.F1 && (int)k < (int)Key.F1 + 12); // F1-F12
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { KeyboardDrivesSimulator = false; s_Pressed.Clear(); }
+
         /// <summary>True on the frame the key went down, on the keyboard or virtually.</summary>
         public static bool Down(Key k)
         {
             var kb = Keyboard.current;
-            if (kb != null && kb[k].wasPressedThisFrame) return true;
+            if (kb != null && (!KeyboardDrivesSimulator || PassesWhileSimulating(k)) && kb[k].wasPressedThisFrame) return true;
             if (s_Pressed.TryGetValue(k, out int f))
             {
                 if (f == Time.frameCount) { VirtualPresses++; return true; }

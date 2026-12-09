@@ -111,6 +111,12 @@ namespace Project.FS.XR
 
         // ------------------------------------------------------------------ calibration
 
+        /// <summary>
+        /// Standing eye height under the XR Interaction Simulator: its headset starts at the tracking origin (y 0) and
+        /// no OpenXR runtime lifts a Floor origin, so the camera offset carries the height instead.
+        /// </summary>
+        public const float SimulatorEyeHeight = 1.65f;
+
         /// <summary>Standing = Floor origin (real height). Seated = Device origin + offset so the eyes sit at standing height.</summary>
         public void ApplyTrackingMode(bool seated)
         {
@@ -125,7 +131,8 @@ namespace Project.FS.XR
             else
             {
                 origin.RequestedTrackingOriginMode = XROrigin.TrackingOriginMode.Floor;
-                _baseOffset = 0f;
+                var pmc = PlayerModeController.Instance;
+                _baseOffset = pmc != null && pmc.UsingSimulator ? SimulatorEyeHeight : 0f;
             }
             _virtualDrop = 0f;
         }

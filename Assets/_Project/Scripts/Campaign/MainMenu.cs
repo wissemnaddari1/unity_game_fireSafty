@@ -122,7 +122,8 @@ namespace Project.Campaign
             var c = Project.FS.XR.HeadsetDetector.MenuChoice;
             if (c == Project.FS.XR.StartupPlatform.Desktop) return "PC (clavier/souris)";
             if (c == Project.FS.XR.StartupPlatform.VR) return "VR (casque)";
-            return "Auto (" + (Project.FS.XR.HeadsetDetector.HeadsetRunning() ? "casque détecté" : "pas de casque") + ")";
+            if (Project.FS.XR.HeadsetDetector.HeadsetRunning()) return "Auto (casque détecté)";
+            return Project.FS.XR.HeadsetDetector.DevSimulatorFlag ? "Auto (simulateur VR)" : "Auto (pas de casque)";
         }
 
         void Levels()
