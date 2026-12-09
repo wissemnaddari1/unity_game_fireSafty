@@ -23,6 +23,9 @@ namespace Project.EditorTools
             SandboxSceneBuilder.Build();
         });
 
+        /// <summary>VR conversion: rebuild the player rig (XR Origin, hands, grounding) and re-seat it in the game scene.</summary>
+        public static void BuildVR() => Run(PlayerRigBuilder.BuildAndRefreshScene);
+
         /// <summary>All builders of every finished phase, in dependency order.</summary>
         public static void BuildAll() => Run(BuildEverything);
 

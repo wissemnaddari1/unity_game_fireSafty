@@ -144,11 +144,11 @@ namespace Project.EditorTools
 
         public static Type FindType(string fullName)
         {
-            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
-            {
-                var t = asm.GetType(fullName, false);
-                if (t != null) return t;
-            }
+            // TypeCache only knows loaded, live assemblies (AppDomain may list unloaded ones).
+            foreach (var t in UnityEditor.TypeCache.GetTypesDerivedFrom<UnityEngine.Object>())
+                if (t.FullName == fullName) return t;
+            foreach (var t in UnityEditor.TypeCache.GetTypesDerivedFrom<object>())
+                if (t.FullName == fullName) return t;
             return null;
         }
 

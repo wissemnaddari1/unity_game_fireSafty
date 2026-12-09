@@ -22,7 +22,7 @@ namespace Project.FirstAid
     public sealed class Victim : MonoBehaviour, IBlanketTarget, ITickable
     {
         public string displayName = "Victim";
-        public VitalSigns Vitals = new VitalSigns();
+        [System.NonSerialized] public VitalSigns Vitals = new VitalSigns();
 
         CharacterAnimator _anim;
         CharacterLife _life;

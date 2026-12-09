@@ -106,8 +106,8 @@ namespace Project.Tests
             tex.SetPixels32(a);
             tex.Apply();
             Object.Destroy(uiTex);
-            uiRt.Release();
             RenderTexture.active = null;
+            uiRt.Release();
             cam.targetTexture = prev;
             Directory.CreateDirectory("Screenshots");
             File.WriteAllBytes(Path.Combine("Screenshots", "Play_" + name + ".png"), tex.EncodeToPNG());

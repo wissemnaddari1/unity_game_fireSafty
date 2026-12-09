@@ -23,7 +23,9 @@ namespace Project.FS.XR
             if (s == null) return;
             if (origin == null) origin = GetComponentInChildren<XROrigin>(true);
 
-            if (origin != null)
+            var body = GetComponentInChildren<VRBodyController>(true);
+            if (body != null) body.ApplyTrackingMode(s.seated);
+            else if (origin != null)
             {
                 if (s.seated)
                 {

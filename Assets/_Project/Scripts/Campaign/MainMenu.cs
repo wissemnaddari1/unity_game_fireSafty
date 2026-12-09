@@ -38,6 +38,7 @@ namespace Project.Campaign
             Loc.Add("MM_MODE", "Mode", "Mode", "الوضع");
             Loc.Add("MM_LANG", "Langue", "Language", "اللغة");
             Loc.Add("MM_COMFORT", "Confort VR", "VR comfort", "الراحة");
+            Loc.Add("MM_PLATFORM", "Plateforme", "Platform", "المنصة");
         }
 
         void Start()
@@ -79,8 +80,8 @@ namespace Project.Campaign
         void Home()
         {
             Clear();
-            float y = 0.68f;
-            void Row(string label, System.Action a, Color? c = null) { UiKit.Button(_page, label, label, new Vector2(0.35f, y - 0.07f), new Vector2(0.65f, y), a, c); y -= 0.09f; }
+            float y = 0.75f;
+            void Row(string label, System.Action a, Color? c = null) { UiKit.Button(_page, label, label, new Vector2(0.35f, y - 0.065f), new Vector2(0.65f, y), a, c); y -= 0.08f; }
             Row(Loc.T("MM_CAMPAIGN"), () => { GameSession.CampaignActive = true; GameSession.CampaignIndex = 0; Play(GameSession.CampaignOrder[0]); }, UiKit.Good);
             Row(Loc.T("MM_LEVELS"), Levels);
             Row(Loc.T("MM_MODE") + " : " + (GameSession.Mode == TrainingMode.Guided ? "Guidé / Guided" : "Évaluation"), () =>
@@ -97,8 +98,23 @@ namespace Project.Campaign
                 else { c.locomotion = LocomotionStyle.Teleport; c.turn = TurnStyle.Snap; }
                 Home();
             });
+            Row(Loc.T("MM_PLATFORM") + " : " + PlatformLabel(), () =>
+            {
+                var c = Project.FS.XR.HeadsetDetector.MenuChoice;
+                Project.FS.XR.HeadsetDetector.MenuChoice = c == null ? Project.FS.XR.StartupPlatform.Desktop
+                    : c == Project.FS.XR.StartupPlatform.Desktop ? Project.FS.XR.StartupPlatform.VR : (Project.FS.XR.StartupPlatform?)null;
+                Home();
+            });
             Row(Loc.T("MM_DEMO"), Demo, new Color(1f, 0.7f, 0.25f));
             Row(Loc.T("MM_QUIT"), Application.Quit, UiKit.PanelLight);
+        }
+
+        static string PlatformLabel()
+        {
+            var c = Project.FS.XR.HeadsetDetector.MenuChoice;
+            if (c == Project.FS.XR.StartupPlatform.Desktop) return "PC (clavier/souris)";
+            if (c == Project.FS.XR.StartupPlatform.VR) return "VR (casque)";
+            return "Auto (" + (Project.FS.XR.HeadsetDetector.HeadsetRunning() ? "casque détecté" : "pas de casque") + ")";
         }
 
         void Levels()

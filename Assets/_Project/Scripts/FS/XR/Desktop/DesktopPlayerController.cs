@@ -97,6 +97,8 @@ namespace Project.FS.XR
             UpdateHeights(dt);
             Move(dt, live && !MovementLocked);
             ApplyLook();
+            PlayerLocator.Stance = Stance;
+            PlayerLocator.EyeHeight = _eyeHeight;
         }
 
         void Look(float dt)

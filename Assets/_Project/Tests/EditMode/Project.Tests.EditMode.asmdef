@@ -12,7 +12,10 @@
         "Project.FS.Environment",
         "Project.AI",
         "Project.FirstAid",
-        "Project.Editor"
+        "Project.Editor",
+        "Unity.InputSystem",
+        "Unity.XR.CoreUtils",
+        "Unity.XR.Interaction.Toolkit"
     ],
     "includePlatforms": [
         "Editor"

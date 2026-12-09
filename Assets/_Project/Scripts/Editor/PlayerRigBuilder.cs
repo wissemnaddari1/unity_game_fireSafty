@@ -201,6 +201,34 @@ namespace Project.EditorTools
             return prefab;
         }
 
+        /// <summary>Rebuilds the rig prefab, then makes sure the game scene holds exactly one instance at the office spawn.</summary>
+        [MenuItem("Tools/Characters/Build Player Rig + Refresh Scene", priority = 11)]
+        public static void BuildAndRefreshScene()
+        {
+            var prefab = Build();
+            const string scenePath = "Assets/_Project/Scenes/FireBuilding.unity";
+            if (!System.IO.File.Exists(scenePath)) return;
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(scenePath, UnityEditor.SceneManagement.OpenSceneMode.Single);
+            Vector3 pos = Vector3.zero; Quaternion rot = Quaternion.identity; bool found = false;
+            foreach (var go in scene.GetRootGameObjects())
+            {
+                if (go.name == "Spawn_Office" || go.transform.Find("Spawn_Office") != null)
+                {
+                    var t = go.name == "Spawn_Office" ? go.transform : go.transform.Find("Spawn_Office");
+                    pos = t.position; rot = t.rotation; found = true;
+                }
+            }
+            if (!found)
+                foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include))
+                    if (t.name == "Spawn_Office") { pos = t.position; rot = t.rotation; found = true; break; }
+            foreach (var go in scene.GetRootGameObjects())
+                if (PrefabUtility.GetCorrespondingObjectFromSource(go) == prefab || go.name == "PlayerRig") Object.DestroyImmediate(go);
+            var rig = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            rig.transform.SetPositionAndRotation(pos, rot);
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+            Debug.Log("[PlayerRigBuilder] FireBuilding refreshed with the new rig" + (found ? " at Spawn_Office" : " (no Spawn_Office found!)"));
+        }
+
         static GameObject FindPrefab(string name)
         {
             foreach (var guid in AssetDatabase.FindAssets(name + " t:Prefab"))
@@ -244,8 +272,87 @@ namespace Project.EditorTools
             }
             var applier = xr.AddComponent<ComfortApplier>();
             EditorKit.Wire(applier, "origin", xr.GetComponentInChildren<XROrigin>(true));
+            ConfigureGrounding(xr);
             xr.SetActive(false); // PlayerModeController enables it in VR
             return xr;
+        }
+
+        /// <summary>
+        /// V1 grounding: Floor tracking origin, an invisible capsule that follows the head (VRBodyController),
+        /// yaw-only stick movement (no flying), our own gravity/ground snap instead of XRI's gravity/jump/climb/
+        /// grab-move (those could lift the rig), teleport onto every floor, a head-locked fade sphere.
+        /// </summary>
+        static void ConfigureGrounding(GameObject xr)
+        {
+            var origin = xr.GetComponentInChildren<XROrigin>(true);
+            origin.RequestedTrackingOriginMode = XROrigin.TrackingOriginMode.Floor;
+            origin.CameraYOffset = 0f;
+            var cc = origin.GetComponent<CharacterController>();
+            if (cc == null) cc = origin.gameObject.AddComponent<CharacterController>();
+            cc.radius = 0.18f; cc.stepOffset = 0.35f; cc.slopeLimit = 45f; cc.skinWidth = 0.02f; cc.height = 1.65f;
+            cc.center = new Vector3(0f, 0.845f, 0f);
+
+            foreach (var t in xr.GetComponentsInChildren<Transform>(true))
+            {
+                string n = t.name;
+                if (n == "Gravity" || n == "Jump" || n == "Climb" || n == "Grab Move" || n == "Climb Teleport") t.gameObject.SetActive(false);
+            }
+            foreach (var move in xr.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement.ContinuousMoveProvider>(true))
+            {
+                move.enableFly = false;
+                move.forwardSource = origin.Camera != null ? origin.Camera.transform : null;
+                EditorUtility.SetDirty(move);
+            }
+
+            int envMask = ~0;
+            foreach (var l in new[] { "Player", "NPC", "Fire", "Smoke", "UI", "Ignore Raycast", "TransparentFX" })
+            {
+                int li = LayerMask.NameToLayer(l);
+                if (li >= 0) envMask &= ~(1 << li);
+            }
+            var body = origin.gameObject.AddComponent<VRBodyController>();
+            EditorKit.Wire(body, "origin", origin);
+            var bso = new SerializedObject(body);
+            bso.FindProperty("environmentMask").intValue = envMask;
+            bso.ApplyModifiedPropertiesWithoutUndo();
+
+            int teleMask = envMask; // walls, furniture and doors (Interactable) block the arc
+            var tele = origin.gameObject.AddComponent<VRTeleportSurfaces>();
+            var tso = new SerializedObject(tele);
+            tso.FindProperty("teleportRaycastMask").intValue = teleMask;
+            tso.ApplyModifiedPropertiesWithoutUndo();
+
+            // Fade sphere around the eyes.
+            if (origin.Camera != null)
+            {
+                var fadeGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                fadeGo.name = "ScreenFade";
+                Object.DestroyImmediate(fadeGo.GetComponent<Collider>());
+                fadeGo.transform.SetParent(origin.Camera.transform, false);
+                fadeGo.transform.localScale = Vector3.one * 0.3f;
+                var mr = fadeGo.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = FadeMaterial();
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                mr.enabled = false;
+                var fade = fadeGo.AddComponent<ScreenFade>();
+                EditorKit.Wire(fade, "sphere", mr);
+                EditorKit.Wire(body, "fade", fade);
+                origin.Camera.nearClipPlane = 0.02f;
+            }
+            xr.AddComponent<VRInputMap>();
+        }
+
+        static Material FadeMaterial()
+        {
+            const string path = "Assets/_Project/Art/Generated/Materials/VR_ScreenFade.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m != null) return m;
+            EditorKit.EnsureFolder("Assets/_Project/Art/Generated/Materials");
+            m = new Material(Shader.Find("Project/ScreenFade")) { name = "VR_ScreenFade" };
+            m.SetColor("_Color", new Color(0f, 0f, 0f, 0f));
+            AssetDatabase.CreateAsset(m, path);
+            return m;
         }
 
         static GameObject BuildFirstPersonArms(Transform lookPivot, out Transform rightArm, out Transform leftArm, out Transform handMount, out HandPoser rightHand, out HandPoser leftHand)

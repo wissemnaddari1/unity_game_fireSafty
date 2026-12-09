@@ -13,7 +13,7 @@ namespace Project.Core
         readonly Func<T> _create;
         readonly Action<T> _onGet;
         readonly Action<T> _onRelease;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || DEBUG
         readonly HashSet<T> _freeSet = new HashSet<T>();
 #endif
 
@@ -42,7 +42,7 @@ namespace Project.Core
             if (_free.Count > 0)
             {
                 item = _free.Pop();
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || DEBUG
                 _freeSet.Remove(item);
 #endif
             }
@@ -58,7 +58,7 @@ namespace Project.Core
         public void Release(T item)
         {
             if (item == null) throw new ArgumentNullException(nameof(item));
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || DEBUG
             if (_freeSet.Contains(item))
                 throw new InvalidOperationException("Pool: item released twice.");
 #endif
@@ -69,7 +69,7 @@ namespace Project.Core
         void Push(T item)
         {
             _free.Push(item);
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || DEBUG
             _freeSet.Add(item);
 #endif
         }

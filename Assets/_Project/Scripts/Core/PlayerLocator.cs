@@ -11,6 +11,10 @@ namespace Project.Core
         public static Transform Head { get; set; }
         public static Transform Body { get; set; }
         public static bool IsVR { get; set; }
+        /// <summary>Current body stance: desktop keys (C/X) or, in VR, the real head height (physical crouch).</summary>
+        public static Stance Stance { get; set; }
+        /// <summary>Eye height above the floor the player stands on (metres).</summary>
+        public static float EyeHeight { get; set; } = 1.65f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset()
@@ -18,6 +22,8 @@ namespace Project.Core
             Head = null;
             Body = null;
             IsVR = false;
+            Stance = Stance.Stand;
+            EyeHeight = 1.65f;
         }
     }
 }
