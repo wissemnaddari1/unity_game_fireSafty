@@ -1,0 +1,287 @@
+using System.Collections.Generic;
+using Project.Core;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Project.FS.XR
+{
+    /// <summary>
+    /// VR presentation of the screen-space UI (an overlay canvas is invisible in a headset). In VR every overlay
+    /// canvas becomes a world-space sheet: the HUD (subtitles, toasts, first-aid prompts / dialogs, heat warning) a
+    /// head-follow sheet that lags behind the gaze; the main menu and demo overlay a diegetic panel standing in front
+    /// of the player; report, intro (briefing) and death panels are moved onto a world panel placed in front of the
+    /// player when they appear. HUD widgets the wrist already shows (objective, timer, health, map, key hints) and the
+    /// desktop crosshair are hidden. Every uGUI button gets a finger / ray proxy (<see cref="VRUIButtonProxy"/>).
+    /// Back on Desktop everything is restored exactly.
+    /// </summary>
+    [DefaultExecutionOrder(200)]
+    public sealed class VRCanvasPresenter : MonoBehaviour
+    {
+        public enum Role { HeadSheet, Diegetic }
+
+        struct Spec { public Role role; public float distance, width, drop; }
+
+        /// <summary>Canvas name → how it is shown in VR (unknown overlay canvases: head sheet).</summary>
+        static readonly Dictionary<string, Spec> s_Specs = new Dictionary<string, Spec>
+        {
+            { "HUD_Screen", new Spec { role = Role.HeadSheet, distance = 1.5f, width = 1.5f, drop = 0.08f } },
+            { "HUD_FirstAid", new Spec { role = Role.HeadSheet, distance = 1.45f, width = 1.45f, drop = 0.1f } },
+            // Behind the world panel (1.6 m): the death fade darkens the world, never the death panel.
+            { "HUD_Health", new Spec { role = Role.HeadSheet, distance = 2.4f, width = 2.4f, drop = 0.08f } },
+            { "DemoOverlay", new Spec { role = Role.HeadSheet, distance = 1.6f, width = 1.6f, drop = 0.05f } },
+            { "MainMenu", new Spec { role = Role.Diegetic, distance = 2.0f, width = 2.4f, drop = 0.1f } },
+        };
+
+        /// <summary>Widgets hidden in VR (the wrist panel shows them, or they are desktop-only).</summary>
+        public static readonly string[] Hidden = { "Crosshair", "Keys", "Objective", "Timer", "Health", "Map", "Tooltip" };
+
+        /// <summary>Full-screen effects scaled up so they still fill the view from the sheet.</summary>
+        static readonly string[] Overfill = { "DamageVignette", "DeathFade" };
+
+        /// <summary>Panels that leave the head sheet for a world panel placed in front of the player when shown.</summary>
+        // DeathFade is the death screen's opaque backing (on desktop it blacks out the report underneath).
+        public static readonly string[] WorldPanels = { "Report", "Briefing", "DeathFade", "DeathPanel" };
+
+        const float RefWidth = 1920f, RefHeight = 1080f;
+
+        class Converted
+        {
+            public Canvas canvas;
+            public Spec spec;
+            public RenderMode mode;
+            public Transform parent;
+            public Vector3 pos, scale;
+            public Quaternion rot;
+            public Vector2 size;
+            public CanvasScaler.ScaleMode scaleMode;
+            public readonly List<(Transform t, Vector3 scale)> hidden = new List<(Transform, Vector3)>();
+            public readonly List<(Transform t, Vector3 scale)> grown = new List<(Transform, Vector3)>();
+            public readonly List<(RectTransform t, Transform parent, int index)> moved = new List<(RectTransform, Transform, int)>();
+            public bool placed;
+            public float since;
+        }
+
+        static VRCanvasPresenter s_Instance;
+        readonly Dictionary<Canvas, Converted> _done = new Dictionary<Canvas, Converted>();
+        readonly List<Canvas> _scratch = new List<Canvas>();
+        Canvas _world;          // the world panel (report, briefing, death)
+        bool _worldWasVisible;
+        float _nextScan;
+
+        public static VRCanvasPresenter Instance => s_Instance;
+        public Canvas WorldPanel => _world;
+        public int ConvertedCount => _done.Count;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Boot()
+        {
+            if (s_Instance != null) return;
+            var go = new GameObject("VRCanvasPresenter");
+            DontDestroyOnLoad(go);
+            s_Instance = go.AddComponent<VRCanvasPresenter>();
+            // UI buttons (world panels, wrist menu, phone keys) are physical colliders for the hand ray: never walls for the body.
+            int ui = LayerMask.NameToLayer("UI"), player = LayerMask.NameToLayer("Player");
+            if (ui >= 0 && player >= 0) Physics.IgnoreLayerCollision(ui, player, true);
+        }
+
+        /// <summary>True when the canvas is shown as a world sheet in VR now.</summary>
+        public bool IsConverted(Canvas c) => c != null && _done.ContainsKey(c);
+
+        static Transform Head => Camera.main != null ? Camera.main.transform : null;
+
+        void LateUpdate()
+        {
+            bool vr = PlayerLocator.IsVR && Head != null;
+            if (!vr) { if (_done.Count > 0) RestoreAll(); return; }
+            if (Time.unscaledTime >= _nextScan) { _nextScan = Time.unscaledTime + 0.25f; Scan(); }
+            var head = Head;
+            foreach (var kv in _done)
+            {
+                var c = kv.Value;
+                if (c.canvas == null) continue;
+                if (!c.canvas.gameObject.activeInHierarchy) { c.placed = false; continue; }
+                Place(c, head, c.spec.role == Role.HeadSheet);
+                // Hidden widgets stay hidden even when their HUD re-enables them.
+                foreach (var h in c.hidden) if (h.t != null && h.t.localScale != Vector3.zero) h.t.localScale = Vector3.zero;
+            }
+            UpdateWorldPanel(head);
+        }
+
+        // ------------------------------------------------------------------ conversion
+
+        void Scan()
+        {
+            _scratch.Clear();
+            foreach (var c in FindObjectsByType<Canvas>()) if (c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay) _scratch.Add(c);
+            foreach (var c in _scratch) Convert(c);
+            // Buttons of converted canvases (new pages, report buttons...) get proxies.
+            foreach (var kv in _done) if (kv.Key != null) VRUIButtonProxy.EnsureFor(kv.Key);
+            if (_world != null) VRUIButtonProxy.EnsureFor(_world);
+            // Forget destroyed canvases.
+            List<Canvas> gone = null;
+            foreach (var kv in _done) if (kv.Key == null) (gone ??= new List<Canvas>()).Add(kv.Key);
+            if (gone != null) foreach (var g in gone) _done.Remove(g);
+            if (_world == null) { _order.Clear(); _worldWasVisible = false; }
+        }
+
+        void Convert(Canvas canvas)
+        {
+            if (_done.ContainsKey(canvas)) return;
+            if (!s_Specs.TryGetValue(canvas.name, out var spec)) spec = new Spec { role = Role.HeadSheet, distance = 1.5f, width = 1.4f, drop = 0.05f };
+            var rt = (RectTransform)canvas.transform;
+            var scaler = canvas.GetComponent<CanvasScaler>();
+            var c = new Converted
+            {
+                canvas = canvas, spec = spec, mode = canvas.renderMode, parent = rt.parent,
+                pos = rt.localPosition, rot = rt.localRotation, scale = rt.localScale, size = rt.sizeDelta,
+                scaleMode = scaler != null ? scaler.uiScaleMode : CanvasScaler.ScaleMode.ConstantPixelSize,
+            };
+            canvas.renderMode = RenderMode.WorldSpace;
+            if (scaler != null) { scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize; scaler.dynamicPixelsPerUnit = 10f; }
+            canvas.worldCamera = Camera.main;
+            rt.sizeDelta = new Vector2(RefWidth, RefHeight);
+            rt.localScale = Vector3.one * (spec.width / RefWidth);
+            int ui = LayerMask.NameToLayer("UI");
+            foreach (var t in canvas.GetComponentsInChildren<Transform>(true))
+            {
+                if (ui >= 0) t.gameObject.layer = ui;
+                if (System.Array.IndexOf(Hidden, t.name) >= 0 && IsHudWidget(t, canvas)) { c.hidden.Add((t, t.localScale)); t.localScale = Vector3.zero; }
+                else if (System.Array.IndexOf(Overfill, t.name) >= 0) { c.grown.Add((t, t.localScale)); t.localScale = t.localScale * 3f; }
+            }
+            foreach (var t in canvas.GetComponentsInChildren<RectTransform>(true))
+                if (System.Array.IndexOf(WorldPanels, t.name) >= 0 && t.parent != null && t.parent.GetComponentInParent<Canvas>() == canvas && !IsInside(t, c.moved))
+                    MoveToWorld(t, c);
+            _done[canvas] = c;
+            c.placed = false;
+            c.since = Time.unscaledTime;
+        }
+
+        /// <summary>Only top-level HUD widgets (direct children of the canvas or its safe area), not a "Timer" inside the report.</summary>
+        static bool IsHudWidget(Transform t, Canvas canvas) =>
+            t.parent == canvas.transform || (t.parent != null && t.parent.name == "SafeArea" && t.parent.parent == canvas.transform);
+
+        static bool IsInside(Transform t, List<(RectTransform t, Transform parent, int index)> moved)
+        {
+            foreach (var m in moved) if (m.t != null && t.IsChildOf(m.t)) return true;
+            return false;
+        }
+
+        readonly Dictionary<Transform, int> _order = new Dictionary<Transform, int>();
+
+        void MoveToWorld(RectTransform panel, Converted from)
+        {
+            EnsureWorld();
+            from.moved.Add((panel, panel.parent, panel.GetSiblingIndex()));
+            panel.SetParent(_world.transform, false);
+            // Keep the source canvases' draw order (death screen over the report), then the order inside a canvas
+            // (panels are moved in hierarchy order, so the move sequence keeps the fade under its panel).
+            _order[panel] = from.canvas.sortingOrder * 10000 + (_moveSeq++);
+            SortWorld();
+        }
+
+        int _moveSeq;
+        readonly List<Transform> _kids = new List<Transform>();
+
+        /// <summary>Re-applies the draw order (a HUD may bring its panel to the front with SetAsLastSibling).</summary>
+        void SortWorld()
+        {
+            _kids.Clear();
+            foreach (Transform t in _world.transform) _kids.Add(t);
+            bool sorted = true;
+            for (int i = 1; i < _kids.Count && sorted; i++) sorted = Key(_kids[i - 1]) <= Key(_kids[i]);
+            if (sorted) return;
+            _kids.Sort((a, b) => Key(a).CompareTo(Key(b)));
+            for (int i = 0; i < _kids.Count; i++) _kids[i].SetSiblingIndex(i);
+        }
+
+        int Key(Transform t) => _order.TryGetValue(t, out int k) ? k : 0;
+
+        void EnsureWorld()
+        {
+            if (_world != null) return;
+            var go = new GameObject("VR_WorldPanel", typeof(RectTransform));
+            _world = go.AddComponent<Canvas>();
+            _world.renderMode = RenderMode.WorldSpace;
+            _world.sortingOrder = 60;
+            _world.worldCamera = Camera.main;
+            go.AddComponent<CanvasScaler>().dynamicPixelsPerUnit = 10f;
+            go.AddComponent<GraphicRaycaster>();
+            int ui = LayerMask.NameToLayer("UI");
+            if (ui >= 0) go.layer = ui;
+            var rt = (RectTransform)go.transform;
+            rt.sizeDelta = new Vector2(RefWidth, RefHeight);
+            rt.localScale = Vector3.one * (1.9f / RefWidth);
+        }
+
+        // ------------------------------------------------------------------ placement
+
+        static void Place(Converted c, Transform head, bool follow)
+        {
+            var rt = c.canvas.transform;
+            Vector3 fwd = Vector3.ProjectOnPlane(head.forward, Vector3.up);
+            if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.ProjectOnPlane(head.up, Vector3.up);
+            fwd.Normalize();
+            Vector3 want = head.position + fwd * c.spec.distance - Vector3.up * c.spec.drop;
+            // A diegetic panel is stood once, in front of the player (re-stood during its first second, while the
+            // headset pose settles); a head sheet follows.
+            if (!c.placed || (!follow && Time.unscaledTime - c.since < 1f))
+            {
+                rt.position = want;
+                rt.rotation = Quaternion.LookRotation(rt.position - head.position, Vector3.up);
+                c.placed = true;
+                return;
+            }
+            if (!follow) return;
+            // Lazy follow: the sheet stays put for small head turns, then glides back in front.
+            Vector3 cur = rt.position - head.position; cur.y = 0f;
+            float angle = Vector3.Angle(cur, fwd);
+            float k = angle > 22f ? 1f - Mathf.Exp(-4f * Time.unscaledDeltaTime) : 1f - Mathf.Exp(-0.6f * Time.unscaledDeltaTime);
+            rt.position = Vector3.Lerp(rt.position, want, k);
+            Vector3 look = rt.position - head.position;
+            if (look.sqrMagnitude > 1e-4f) rt.rotation = Quaternion.Slerp(rt.rotation, Quaternion.LookRotation(look, Vector3.up), k);
+        }
+
+        void UpdateWorldPanel(Transform head)
+        {
+            if (_world == null) return;
+            SortWorld();
+            bool visible = false;
+            // A backing (the death fade, alpha 0 all game long) only shows with its panel: it never places the world panel.
+            foreach (Transform t in _world.transform) if (t.gameObject.activeSelf && t.name != "DeathFade") { visible = true; break; }
+            if (visible && !_worldWasVisible)
+            {
+                // Appears: stand it in front of the player, at eye height, facing them (then it stays there).
+                Vector3 fwd = Vector3.ProjectOnPlane(head.forward, Vector3.up);
+                if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
+                fwd.Normalize();
+                _world.transform.position = head.position + fwd * 1.6f - Vector3.up * 0.1f;
+                _world.transform.rotation = Quaternion.LookRotation(fwd, Vector3.up);
+            }
+            _worldWasVisible = visible;
+        }
+
+        // ------------------------------------------------------------------ restore (back to Desktop)
+
+        void RestoreAll()
+        {
+            foreach (var kv in _done)
+            {
+                var c = kv.Value;
+                if (c.canvas == null) continue;
+                foreach (var m in c.moved) if (m.t != null && m.parent != null) { m.t.SetParent(m.parent, false); m.t.SetSiblingIndex(Mathf.Min(m.index, m.parent.childCount - 1)); }
+                foreach (var h in c.hidden) if (h.t != null) h.t.localScale = h.scale;
+                foreach (var g in c.grown) if (g.t != null) g.t.localScale = g.scale;
+                var rt = (RectTransform)c.canvas.transform;
+                c.canvas.renderMode = c.mode;
+                var scaler = c.canvas.GetComponent<CanvasScaler>();
+                if (scaler != null) scaler.uiScaleMode = c.scaleMode;
+                rt.localPosition = c.pos; rt.localRotation = c.rot; rt.localScale = c.scale; rt.sizeDelta = c.size;
+                VRUIButtonProxy.RemoveFor(c.canvas);
+            }
+            _done.Clear();
+            if (_world != null) { VRUIButtonProxy.RemoveFor(_world); Destroy(_world.gameObject); _world = null; }
+            _order.Clear();
+            _worldWasVisible = false;
+        }
+    }
+}

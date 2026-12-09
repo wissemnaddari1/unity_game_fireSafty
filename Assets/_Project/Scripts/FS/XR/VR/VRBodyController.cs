@@ -317,6 +317,7 @@ namespace Project.FS.XR
             // pin, hose nozzle): they ride along with the held item, so the body would be pushed forever.
             foreach (var ib in c.GetComponentsInParent<InteractableBehaviour>()) if (ib.IsHeld) return false;
             if (c.GetComponentInParent<VRHand>() != null) return false;
+            if (c.gameObject.layer == 5) return false;                       // UI buttons (world panels, wrist menu)
             var xi = c.GetComponentInParent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRBaseInteractable>();
             if (xi != null && xi.isSelected) return false;                    // in a hand or a body socket (phone, belt): rides with the player
             if (c.GetComponentInParent<PassThroughVolume>() != null) return false;   // coarse volumes (victim box): kneel beside the body

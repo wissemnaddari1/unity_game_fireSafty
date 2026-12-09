@@ -1,3 +1,4 @@
+using Project.Core;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
@@ -27,7 +28,7 @@ namespace Project.AI
         void Update()
         {
             var kb = Keyboard.current;
-            if (kb != null && kb.f10Key.wasPressedThisFrame) Enabled = !Enabled;
+            if (KeyInput.Down(Key.F10)) Enabled = !Enabled;
             if (!Enabled) { if (_root != null) { Destroy(_root); _root = null; } return; }
             if (_root != null) Destroy(_root);
             if ((_rescan -= Time.deltaTime) <= 0f)

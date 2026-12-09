@@ -391,7 +391,8 @@ namespace Project.FS.Evaluation
         {
             bool vr = PlayerLocator.IsVR;
             if (_wrist.gameObject.activeSelf != vr) _wrist.gameObject.SetActive(vr);
-            _screen.gameObject.SetActive(!vr || _reportPanel.gameObject.activeSelf);
+            // VR: the screen HUD stays on; VRCanvasPresenter shows it as a head-follow sheet (corner widgets on the wrist).
+            if (!_screen.gameObject.activeSelf) _screen.gameObject.SetActive(true);
             if (!vr) return;
             if (_wrist.transform.parent == null)
             {

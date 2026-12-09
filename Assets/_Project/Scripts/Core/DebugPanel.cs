@@ -36,7 +36,7 @@ namespace Project.Core
         protected virtual void Update()
         {
             var kb = Keyboard.current;
-            if (kb != null && toggleKey != Key.None && kb[toggleKey].wasPressedThisFrame) visible = !visible;
+            if (toggleKey != Key.None && KeyInput.Down(toggleKey)) visible = !visible;
             if (!visible || Time.unscaledTime < _nextRefresh) return;
             _nextRefresh = Time.unscaledTime + 0.25f;
             _sb.Clear();

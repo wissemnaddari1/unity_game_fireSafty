@@ -64,6 +64,8 @@ namespace Project.EditorTools
         public static void BuildB4() => Run(BuildingBuilder.Build);
 
         /// <summary>B8: equipment (AED), building with first-aid systems, main menu + demo segments.</summary>
+        public static void BuildMenu() => Run(MenuBuilder.Build);
+
         public static void BuildB8() => Run(() =>
         {
             EquipmentBuilder.BuildAll();

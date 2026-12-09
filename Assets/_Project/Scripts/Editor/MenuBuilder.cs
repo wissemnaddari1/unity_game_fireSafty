@@ -133,6 +133,10 @@ namespace Project.EditorTools
             // Static display: the interactable prefabs carry rigidbodies that would topple them at runtime.
             foreach (var rb in root.GetComponentsInChildren<Rigidbody>(true)) { rb.isKinematic = true; rb.useGravity = false; }
             var menu = new GameObject("MainMenu").AddComponent<Project.Campaign.MainMenu>();
+            // VR: the player rig stands in front of the menu wall (spawned only when the platform is VR).
+            var vrRig = menu.gameObject.AddComponent<Project.Campaign.MenuVRRig>();
+            EditorKit.Wire(vrRig, "rigPrefab", AssetDatabase.LoadAssetAtPath<GameObject>(PlayerRigBuilder.PrefabPath));
+            EditorKit.Wire(vrRig, "menuCamera", cam);
             // NewScene(Single) unloads unused assets: re-resolve the segments from disk before wiring them,
             // or the scene would serialize destroyed (null) references.
             var live = new DemoSegmentDefinition[segPaths.Length];

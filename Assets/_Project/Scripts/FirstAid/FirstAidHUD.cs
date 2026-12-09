@@ -24,6 +24,10 @@ namespace Project.FirstAid
         float _promptUntil;
         Dialog _dialogMode;
         readonly bool[] _mist = new bool[4];
+
+        /// <summary>Open dialog: None, Call or Handover (VR wrist menu pages).</summary>
+        public string OpenDialog => _dialogMode.ToString();
+        public bool[] Mist => _mist;
         readonly StringBuilder _sb = new StringBuilder(512);
         Victim _near;
         Transform _rightCtl, _leftCtl;
@@ -104,40 +108,39 @@ namespace Project.FirstAid
         void HandleInput()
         {
             var kb = Keyboard.current;
-            if (kb == null) return;
             if (_dialogMode == Dialog.Call) { CallInput(kb); return; }
             if (_dialogMode == Dialog.Handover) { HandoverInput(kb); return; }
-            if (kb.pKey.wasPressedThisFrame) { _dialogMode = Dialog.Call; return; }
-            if (kb.hKey.wasPressedThisFrame && Ambulance.Instance != null && Ambulance.Instance.Arrived) { _dialogMode = Dialog.Handover; return; }
+            if (KeyInput.Down(Key.P)) { _dialogMode = Dialog.Call; return; }
+            if (KeyInput.Down(Key.H) && Ambulance.Instance != null && Ambulance.Instance.Arrived) { _dialogMode = Dialog.Handover; return; }
             if (_near == null) return;
-            if (kb.spaceKey.wasPressedThisFrame) _near.Compress();
+            if (KeyInput.Down(Key.Space)) _near.Compress();
             Key[] keys = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9, Key.Digit0, Key.I, Key.B, Key.R, Key.D };
             for (int i = 0; i < keys.Length && i < VictimInteraction.Actions.Length; i++)
-                if (kb[keys[i]].wasPressedThisFrame) _near.Perform(VictimInteraction.Actions[i]);
+                if (KeyInput.Down(keys[i])) _near.Perform(VictimInteraction.Actions[i]);
         }
 
         void CallInput(Keyboard kb)
         {
             var call = EmergencyCall.Instance;
-            if (kb.escapeKey.wasPressedThisFrame || call == null) { _dialogMode = Dialog.None; return; }
+            if (KeyInput.Down(Key.Escape) || call == null) { _dialogMode = Dialog.None; return; }
             if (!call.Connected)
             {
-                if (kb.digit1Key.wasPressedThisFrame) call.Dial("190");
-                if (kb.digit2Key.wasPressedThisFrame) call.Dial("197");
-                if (kb.digit3Key.wasPressedThisFrame) call.Dial("198");
+                if (KeyInput.Down(Key.Digit1)) call.Dial("190");
+                if (KeyInput.Down(Key.Digit2)) call.Dial("197");
+                if (KeyInput.Down(Key.Digit3)) call.Dial("198");
                 return;
             }
             Key[] items = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6 };
-            for (int i = 0; i < items.Length; i++) if (kb[items[i]].wasPressedThisFrame) call.Give((EmergencyCall.Item)i);
-            if (kb.enterKey.wasPressedThisFrame) { call.HangUp(); _dialogMode = Dialog.None; }
+            for (int i = 0; i < items.Length; i++) if (KeyInput.Down(items[i])) call.Give((EmergencyCall.Item)i);
+            if (KeyInput.Down(Key.Enter)) { call.HangUp(); _dialogMode = Dialog.None; }
         }
 
         void HandoverInput(Keyboard kb)
         {
-            if (kb.escapeKey.wasPressedThisFrame) { _dialogMode = Dialog.None; return; }
+            if (KeyInput.Down(Key.Escape)) { _dialogMode = Dialog.None; return; }
             Key[] items = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4 };
-            for (int i = 0; i < 4; i++) if (kb[items[i]].wasPressedThisFrame) _mist[i] = !_mist[i];
-            if (kb.enterKey.wasPressedThisFrame)
+            for (int i = 0; i < 4; i++) if (KeyInput.Down(items[i])) _mist[i] = !_mist[i];
+            if (KeyInput.Down(Key.Enter))
             {
                 int n = 0; foreach (bool b in _mist) if (b) n++;
                 var d = FirstAidDirector.Instance;
@@ -249,7 +252,7 @@ namespace Project.FirstAid
             }
         }
 
-        static string ActionName(FirstAidAction a)
+        public static string ActionName(FirstAidAction a)
         {
             switch (a)
             {

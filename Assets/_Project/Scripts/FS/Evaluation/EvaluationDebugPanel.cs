@@ -1,3 +1,4 @@
+using UnityEngine.InputSystem;
 using System.Text;
 using Project.Core;
 using UnityEngine;
@@ -11,7 +12,7 @@ namespace Project.FS.Evaluation
         {
             // M toggles Guided / Evaluation (dev shortcut for the demo).
             var kb = UnityEngine.InputSystem.Keyboard.current;
-            if (kb != null && kb.mKey.wasPressedThisFrame && Visible)
+            if (KeyInput.Down(Key.M) && Visible)
                 GameSession.Mode = GameSession.Mode == TrainingMode.Guided ? TrainingMode.Evaluation : TrainingMode.Guided;
             base.Update();
         }
