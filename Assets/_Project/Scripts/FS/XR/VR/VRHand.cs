@@ -11,7 +11,7 @@ namespace Project.FS.XR
 {
     /// <summary>
     /// One VR hand (replaces the controller model and the desktop body). The realistic rigged hand (XR Hands model,
-    /// skin material, wrist + short sleeve) follows the tracked controller, and the grab / poke interactors ride on it:
+    /// skin material, a floating hand ending at a capped wrist: no arm, sleeve or watch) follows the tracked controller, and the grab / poke interactors ride on it:
     /// <list type="bullet">
     /// <item>Physical hand: a kinematic body swept from its last pose to the tracked pose; walls, desks and people stop
     /// it (the real hand continues, the visual hand and what it holds stay outside). Far apart → it catches up.</item>
@@ -233,7 +233,27 @@ namespace Project.FS.XR
             Haptic(0.9f, 0.1f);
         }
 
+        /// <summary>Closest the palm comes to the eyes: a hand raised to the face stops short of the camera (never cut open by it).</summary>
+        public const float MinFromEyes = 0.13f;
+
         public void Follow()
+        {
+            FollowTracked();
+            KeepOutOfFace();
+        }
+
+        void KeepOutOfFace()
+        {
+            var head = PlayerLocator.Head;
+            if (head == null || !PlayerLocator.IsVR) return;
+            Vector3 v = transform.position - head.position;
+            float d = v.magnitude;
+            if (d >= MinFromEyes) return;
+            Vector3 dir = d > 1e-4f ? v / d : head.forward;
+            transform.position = head.position + dir * MinFromEyes;
+        }
+
+        void FollowTracked()
         {
             if (tracked == null) return;
             Vector3 from = transform.position, to = tracked.position;

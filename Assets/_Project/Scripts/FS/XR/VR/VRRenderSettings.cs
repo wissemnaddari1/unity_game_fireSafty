@@ -10,11 +10,15 @@ namespace Project.FS.XR
     /// Render settings for the headset, applied while VR is on and undone on Desktop (nothing is written to assets):
     /// 4x MSAA instead of the desktop's post-process SMAA (post AA smears text and thin edges in a headset), and no
     /// screen-space lens vignette (a flat-screen look that darkens the lens edges; the comfort tunnelling vignette is
-    /// the VR one).
+    /// the VR one). Without a headset (XR Interaction Simulator, batch screenshots) the eye camera gets a headset-like
+    /// field of view: the camera default (60°) makes everything near the eyes, hands first, look oversized.
     /// </summary>
     public sealed class VRRenderSettings : MonoBehaviour
     {
         public const int VrMsaa = 4;
+
+        /// <summary>Vertical field of view of the eye camera when no headset drives it (~106° horizontal at 16:9).</summary>
+        public const float NoHeadsetFov = 75f;
 
         static VRRenderSettings s_Instance;
         public static VRRenderSettings Instance => s_Instance;
@@ -50,6 +54,12 @@ namespace Project.FS.XR
             else if (!vr && Applied) Restore();
             // Cameras of a newly loaded level (the rig is rebuilt with each scene).
             if (Applied && Time.unscaledTime >= _nextCameraScan) { _nextCameraScan = Time.unscaledTime + 0.5f; CatchCameras(); }
+            if (Applied && !UnityEngine.XR.XRSettings.isDeviceActive)
+            {
+                var head = PlayerLocator.Head;
+                var cam = head != null ? head.GetComponent<Camera>() : null;
+                if (cam != null && cam.fieldOfView != NoHeadsetFov) cam.fieldOfView = NoHeadsetFov; // the VR rig's own camera: no desktop restore needed
+            }
         }
 
         void Apply()

@@ -29,7 +29,8 @@ namespace Project.FS.Evaluation
 
         ScenarioRunner _runner;
         Canvas _screen, _wrist;
-        TextMeshProUGUI _objTitle, _objText, _timer, _subtitle, _tooltip, _toast, _wristText, _brief, _health;
+        TextMeshProUGUI _objTitle, _objText, _timer, _subtitle, _tooltip, _toast, _wristTitle, _wristTimer, _wristHealth, _wristAir, _brief, _health;
+        Image _wristHealthFill, _wristAirFill;
         Image _healthFill, _toastBg;
         RectTransform _briefPanel, _reportPanel, _mapRoot, _playerDot, _tooltipPanel;
         AudioSource _audio;
@@ -166,19 +167,41 @@ namespace Project.FS.Evaluation
             BuildMap(_mapRoot, 320f, 180f);
         }
 
+        /// <summary>
+        /// VR wrist panel (400 x 280 px, shown 12 cm wide by <see cref="VRWristPanel"/> on the left hand, fading in on
+        /// a watch check): objective, timers, health and air bars (the screen's corner widgets and the floating health
+        /// bar live here in VR), evacuation map.
+        /// </summary>
         void BuildWrist()
         {
-            // Wrist panel: parented to the left XR controller when present (VR), otherwise hidden.
             _wrist = UiKit.Canvas("HUD_Wrist", true, 5);
             var rt = (RectTransform)_wrist.transform;
-            rt.sizeDelta = new Vector2(420f, 300f);
-            rt.localScale = Vector3.one * 0.00035f;
-            UiKit.Box(rt, "Bg", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, UiKit.Panel);
-            var top = UiKit.Rect(rt, "Top", new Vector2(0f, 0.5f), Vector2.one, Vector2.zero, Vector2.zero);
-            _wristText = UiKit.Text(top, "Text", 22f, TextAlignmentOptions.TopLeft, Color.white);
-            var map = UiKit.Rect(rt, "Map", new Vector2(0f, 0f), new Vector2(1f, 0.5f), new Vector2(10f, 10f), new Vector2(-10f, -6f));
-            BuildMap(map, 400f, 140f);
+            rt.sizeDelta = new Vector2(400f, 280f);
+            UiKit.Box(rt, "Bg", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(0.04f, 0.06f, 0.09f, 0.92f));
+            UiKit.Box(rt, "Accent", new Vector2(0f, 0.72f), new Vector2(0f, 1f), new Vector2(0f, 0f), new Vector2(5f, 0f), UiKit.Accent);
+            _wristTitle = UiKit.Text(UiKit.Rect(rt, "Title", new Vector2(0f, 0.72f), new Vector2(1f, 1f), new Vector2(14f, 0f), new Vector2(-10f, -6f)),
+                "Text", 24f, TextAlignmentOptions.TopLeft, Color.white, true);
+            _wristTitle.enableAutoSizing = true; _wristTitle.fontSizeMin = 14f; _wristTitle.fontSizeMax = 24f;
+            _wristTimer = UiKit.Text(UiKit.Rect(rt, "Timer", new Vector2(0f, 0.6f), new Vector2(1f, 0.72f), new Vector2(14f, 0f), new Vector2(-10f, 0f)),
+                "Text", 18f, TextAlignmentOptions.MidlineLeft, new Color(0.85f, 0.9f, 0.95f));
+            _wristTimer.enableAutoSizing = true; _wristTimer.fontSizeMin = 12f; _wristTimer.fontSizeMax = 18f;
+            _wristHealthFill = Bar(rt, "HealthBar", 0f, 0.5f, out _wristHealth);
+            _wristAirFill = Bar(rt, "AirBar", 0.5f, 1f, out _wristAir);
+            var map = UiKit.Box(rt, "Map", new Vector2(0f, 0f), new Vector2(1f, 0.46f), new Vector2(10f, 8f), new Vector2(-10f, -4f), new Color(0f, 0f, 0f, 0.35f)).rectTransform;
+            BuildMap(map, 380f, 120f);
+            _wrist.gameObject.AddComponent<VRWristPanel>();
             _wrist.gameObject.SetActive(false);
+        }
+
+        static Image Bar(RectTransform parent, string name, float x0, float x1, out TextMeshProUGUI label)
+        {
+            var box = UiKit.Box(parent, name, new Vector2(x0, 0.48f), new Vector2(x1, 0.6f), new Vector2(10f, 2f), new Vector2(x1 >= 1f ? -10f : -4f, -2f), new Color(0.15f, 0.17f, 0.2f, 1f)).rectTransform;
+            var fill = UiKit.Box(box, "Fill", Vector2.zero, Vector2.one, new Vector2(2f, 2f), new Vector2(-2f, -2f), UiKit.Good);
+            fill.type = Image.Type.Filled; fill.fillMethod = Image.FillMethod.Horizontal;
+            fill.sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), Vector2.zero);
+            label = UiKit.Text(box, "Label", 22f, TextAlignmentOptions.Center, Color.white, true);
+            label.enableAutoSizing = true; label.fontSizeMin = 14f; label.fontSizeMax = 22f;
+            return fill;
         }
 
         void BuildMap(RectTransform root, float w, float h)
@@ -334,7 +357,18 @@ namespace Project.FS.Evaluation
             _health.text = Loc.T("HUD_HEALTH") + " " + Mathf.RoundToInt(h * 100f) + "%" + (sensor != null && sensor.HeadInSmoke ? "  ▼" : "");
             // Wrist text (VR).
             if (_wrist.gameObject.activeSelf)
-                _wristText.text = "<b>" + _objTitle.text + "</b>\n<size=80%>" + _timer.text + "\n" + _health.text + "</size>";
+            {
+                _wristTitle.text = _objTitle.text;
+                _wristTimer.text = _timer.text.Replace('\n', ' ').Replace("<size=75%>", "  <size=85%>");
+                _wristAirFill.fillAmount = h;
+                _wristAirFill.color = _healthFill.color;
+                _wristAir.text = _health.text;
+                var hp = PlayerHealth.Instance;
+                float life = hp != null ? hp.Health01 : 1f;
+                _wristHealthFill.fillAmount = life;
+                _wristHealthFill.color = life > 0.6f ? UiKit.Good : life > 0.3f ? UiKit.Warn : UiKit.Bad;
+                _wristHealth.text = UiKit.Pick("Santé", "Health", "الصحة") + " " + Mathf.RoundToInt(life * 100f) + "%";
+            }
         }
 
         static string Clock(float s)
@@ -394,16 +428,7 @@ namespace Project.FS.Evaluation
             // VR: the screen HUD stays on; VRCanvasPresenter shows it as a head-follow sheet (corner widgets on the wrist).
             if (!_screen.gameObject.activeSelf) _screen.gameObject.SetActive(true);
             if (!vr) return;
-            if (_wrist.transform.parent == null)
-            {
-                var left = GameObject.Find("Left Controller");
-                if (left != null)
-                {
-                    _wrist.transform.SetParent(left.transform, false);
-                    _wrist.transform.localPosition = new Vector3(0f, 0.04f, -0.06f);
-                    _wrist.transform.localRotation = Quaternion.Euler(70f, 0f, 0f);
-                }
-            }
+            // Placement on the left hand, watch-check gate and fade: VRWristPanel.
         }
 
         // ------------------------------------------------------------------ report

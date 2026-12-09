@@ -32,8 +32,8 @@ namespace Project.FS.XR
             { "MainMenu", new Spec { role = Role.Diegetic, distance = 2.0f, width = 2.4f, drop = 0.1f } },
         };
 
-        /// <summary>Widgets hidden in VR (the wrist panel shows them, or they are desktop-only).</summary>
-        public static readonly string[] Hidden = { "Crosshair", "Keys", "Objective", "Timer", "Health", "Map", "Tooltip" };
+        /// <summary>Widgets hidden in VR (the wrist panel shows them, or they are desktop-only): no HUD bar floats in the view.</summary>
+        public static readonly string[] Hidden = { "Crosshair", "Keys", "Objective", "Timer", "Health", "HealthBar", "Map", "Tooltip" };
 
         /// <summary>Full-screen effects scaled up so they still fill the view from the sheet.</summary>
         static readonly string[] Overfill = { "DamageVignette", "DeathFade" };
@@ -232,13 +232,17 @@ namespace Project.FS.XR
                 return;
             }
             if (!follow) return;
-            // Lazy follow: the sheet stays put for small head turns, then glides back in front.
+            // Lazy follow: the sheet stays put for small head turns, then glides back in front, around the head at its
+            // own distance (a straight-line glide could cut through the camera) and always facing the eyes (never
+            // seen from behind or edge-on). A teleport or a turn of more than ~100° brings it straight back in front.
             Vector3 cur = rt.position - head.position; cur.y = 0f;
+            if (cur.sqrMagnitude < 1e-4f || (rt.position - want).magnitude > c.spec.distance * 1.5f) cur = fwd;
+            cur.Normalize();
             float angle = Vector3.Angle(cur, fwd);
             float k = angle > 22f ? 1f - Mathf.Exp(-4f * Time.unscaledDeltaTime) : 1f - Mathf.Exp(-0.6f * Time.unscaledDeltaTime);
-            rt.position = Vector3.Lerp(rt.position, want, k);
-            Vector3 look = rt.position - head.position;
-            if (look.sqrMagnitude > 1e-4f) rt.rotation = Quaternion.Slerp(rt.rotation, Quaternion.LookRotation(look, Vector3.up), k);
+            Vector3 dir = Vector3.Slerp(cur, fwd, k);
+            rt.position = head.position + dir * c.spec.distance - Vector3.up * c.spec.drop;
+            rt.rotation = Quaternion.LookRotation(rt.position - head.position, Vector3.up);
         }
 
         void UpdateWorldPanel(Transform head)
