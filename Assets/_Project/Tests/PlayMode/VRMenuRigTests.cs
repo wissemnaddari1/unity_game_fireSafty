@@ -86,7 +86,16 @@ namespace Project.Tests
         void Push() { var keys = new Key[_held.Count]; _held.CopyTo(keys); InputSystem.QueueStateEvent(_kb, new KeyboardState(keys)); }
         IEnumerator Tap(Key k) { _held.Add(k); Push(); yield return null; yield return null; _held.Remove(k); Push(); yield return null; yield return null; yield return null; }
         IEnumerator Hold(Key k, float s) { _held.Add(k); Push(); yield return VRTestRig.Wait(s); _held.Remove(k); Push(); yield return null; yield return null; }
-        void Point(Vector2 p) => InputSystem.QueueStateEvent(_mouse, new MouseState { position = p });
+        Vector2 _cursor;
+        void Point(Vector2 p) { _cursor = p; InputSystem.QueueStateEvent(_mouse, new MouseState { position = p }); }
+
+        /// <summary>Moves the cursor by <paramref name="by"/> pixels over a few frames (the selected hand follows it).</summary>
+        IEnumerator Drag(Vector2 by)
+        {
+            Vector2 from = _cursor;
+            for (int i = 1; i <= 10; i++) { Point(from + by * (i / 10f)); yield return null; }
+            yield return null; yield return null;
+        }
         void PointAt(Vector3 world) { var s = Cam.WorldToScreenPoint(world); Point(new Vector2(s.x, s.y)); }
 
         static void SetDevicePosition(bool left, Vector3 trackingLocal)
@@ -276,20 +285,20 @@ namespace Project.Tests
             yield return UpdateRayVisuals();
             yield return ScenarioPlayTests.Shot("VR_Menu_HandsRest", Cam);
 
-            // T selects the left hand: the mouse-free move (D) moves only it; Y then moves only the right.
+            // T selects the left hand: the mouse moves only it; Y then moves only the right.
             Vector3 l0 = left.Tracked.position, r0 = right.Tracked.position;
             yield return Tap(Key.T);
             Assert.IsTrue(VRSimulatorHands.Instance.LeftSelected && !VRSimulatorHands.Instance.RightSelected, "T did not select the left hand");
-            yield return Hold(Key.W, 0.3f);
+            yield return Drag(new Vector2(-120f, 40f));
             float lMoved = Vector3.Distance(left.Tracked.position, l0), rMoved = Vector3.Distance(right.Tracked.position, r0);
-            Assert.Greater(lMoved, 0.1f, "left hand did not move"); Assert.Less(rMoved, 0.01f, "right hand moved with the left");
+            Assert.Greater(lMoved, 0.05f, "left hand did not move"); Assert.Less(rMoved, 0.01f, "right hand moved with the left");
             l0 = left.Tracked.position;
             yield return Tap(Key.Y);
             Assert.IsTrue(VRSimulatorHands.Instance.RightSelected && !VRSimulatorHands.Instance.LeftSelected, "Y did not select the right hand");
-            yield return Hold(Key.W, 0.3f);
-            Assert.Greater(Vector3.Distance(right.Tracked.position, r0), 0.1f, "right hand did not move");
+            yield return Drag(new Vector2(120f, 40f));
+            Assert.Greater(Vector3.Distance(right.Tracked.position, r0), 0.05f, "right hand did not move");
             Assert.Less(Vector3.Distance(left.Tracked.position, l0), 0.01f, "left hand moved with the right");
-            Debug.Log($"[VRMenu] T+W moved left {lMoved:0.000} m / right {rMoved:0.000} m");
+            Debug.Log($"[VRMenu] T+mouse moved left {lMoved:0.000} m / right {rMoved:0.000} m");
 
             // Near the eyes: a hand under 12 cm is hidden, one at 20 cm is drawn (never a giant hand in the face).
             var head = Cam.transform;

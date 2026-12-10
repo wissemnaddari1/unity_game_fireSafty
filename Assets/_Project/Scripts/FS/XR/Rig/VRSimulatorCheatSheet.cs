@@ -98,8 +98,8 @@ namespace Project.FS.XR
             sb.Append("regarder : ").Append(K("Toggle Mouse", "clic droit")).Append(" + souris   réinitialiser ").Append(K("Reset", "R")).Append('\n');
             sb.Append("<color=#5BC8F0>Mains</color>  gauche ").Append(K("Select Left Hand", "T")).Append("   droite ").Append(K("Select Right Hand", "Y"))
               .Append("   (bascule ; les deux ensemble = 2 mains ; même touche = retour au corps)\n");
-            sb.Append("main choisie : vise la souris, ").Append(K("Toggle Mouse", "clic droit")).Append(" + souris la tourne, ")
-              .Append(K("X Translate", "A/D")).Append(" ").Append(K("Z Translate", "S/W")).Append(" ").Append(K("Y Translate", "Q/E")).Append(" + molette la déplacent\n");
+            sb.Append("main choisie : la souris la déplace et la vise, molette = plus près / plus loin ; ")
+              .Append(K("X Translate", "A/D")).Append(" ").Append(K("Z Translate", "S/W")).Append(" marchent toujours\n");
             sb.Append("<color=#5BC8F0>Boutons</color>  grip ").Append(K("Grip Latch", "G")).Append(" saisir / lâcher (reste tenu)   gâchette ").Append(K("Trigger Hold", "F")).Append(" (maintenir)\n");
             sb.Append("A/X ").Append(K("A/X Button", "1")).Append("   B/Y ").Append(K("B/Y Button", "2")).Append("   menu poignet ").Append(K("Menu Button", "M"))
               .Append("   joystick ").Append(K("Axis 2D", "I/J/K/L")).Append('\n');

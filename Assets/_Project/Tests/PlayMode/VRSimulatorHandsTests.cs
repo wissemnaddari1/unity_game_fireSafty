@@ -88,7 +88,47 @@ namespace Project.Tests
         IEnumerator Tap(Key k) { yield return Down(k); yield return Up(k); }
         IEnumerator Hold(Key k, float s) { _held.Add(k); Push(); yield return VRTestRig.Wait(s); yield return Up(k); }
 
-        void PointScreen(Vector2 p) => InputSystem.QueueStateEvent(_mouse, new MouseState { position = p });
+        Vector2 _cursor;
+        void PointScreen(Vector2 p) { _cursor = p; InputSystem.QueueStateEvent(_mouse, new MouseState { position = p }); }
+
+        /// <summary>Moves the cursor by <paramref name="by"/> pixels over a few frames (the selected hand follows it).</summary>
+        IEnumerator Drag(Vector2 by)
+        {
+            Vector2 from = _cursor;
+            for (int i = 1; i <= 10; i++) { PointScreen(from + by * (i / 10f)); yield return null; }
+            yield return null; yield return null;
+        }
+
+        /// <summary>Right button + mouse: looks around by <paramref name="pixelsPerFrame"/> for a number of frames.</summary>
+        IEnumerator MouseLook(Vector2 pixelsPerFrame, int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                InputSystem.QueueStateEvent(_mouse, new MouseState { position = _cursor, delta = pixelsPerFrame }.WithButton(MouseButton.Right));
+                yield return null;
+            }
+            InputSystem.QueueStateEvent(_mouse, new MouseState { position = _cursor });
+            yield return null; yield return null; yield return null;
+        }
+
+        IEnumerator Wheel(int notches)
+        {
+            for (int i = 0; i < Mathf.Abs(notches); i++)
+            {
+                InputSystem.QueueStateEvent(_mouse, new MouseState { position = _cursor, scroll = new Vector2(0f, 120f * Mathf.Sign(notches)) });
+                yield return null;
+                InputSystem.QueueStateEvent(_mouse, new MouseState { position = _cursor });
+                yield return null;
+            }
+            yield return null; yield return null;
+        }
+
+        /// <summary>A hand's controller in the head's yaw frame (x right, y up, z forward), as the player sees it.</summary>
+        static Vector3 InBody(VRHand h)
+        {
+            var head = VRTestRig.Head;
+            return Quaternion.Inverse(Quaternion.Euler(0f, head.eulerAngles.y, 0f)) * (h.Tracked.position - head.position);
+        }
 
         /// <summary>The mouse cursor on a world point: the selected hand aims there (simulator point-and-click).</summary>
         void PointAt(Vector3 world)
@@ -282,20 +322,20 @@ namespace Project.Tests
             yield return Tap(Key.T);
             Assert.AreEqual(TargetedDevices.LeftDevice, Targeted, "T did not select the left hand");
             Assert.IsTrue(VRSimulatorHands.Instance.LeftSelected && !VRSimulatorHands.Instance.RightSelected);
-            yield return Hold(Key.D, 0.6f);
+            yield return Drag(new Vector2(-120f, 0f));
             float lMoved = Vector3.Distance(Local(left.Tracked), l0), rMoved = Vector3.Distance(Local(right.Tracked), r0);
-            Debug.Log($"[SIMHANDS] T + D: left moved {lMoved:0.000} m, right {rMoved:0.000} m");
-            Assert.Greater(lMoved, 0.03f, "T + D did not move the left hand");
+            Debug.Log($"[SIMHANDS] T + mouse: left moved {lMoved:0.000} m, right {rMoved:0.000} m");
+            Assert.Greater(lMoved, 0.03f, "T + mouse did not move the left hand");
             Assert.Less(rMoved, 0.002f, "moving the left hand moved the right one");
             Assert.Less(Vector3.Distance(left.transform.position, left.Tracked.position), 0.15f, "the left hand model does not follow its controller");
 
             l0 = Local(left.Tracked); r0 = Local(right.Tracked);
             yield return Tap(Key.Y);
             Assert.AreEqual(TargetedDevices.RightDevice, Targeted, "Y did not select the right hand");
-            yield return Hold(Key.W, 0.6f);
+            yield return Drag(new Vector2(0f, 100f));
             lMoved = Vector3.Distance(Local(left.Tracked), l0); rMoved = Vector3.Distance(Local(right.Tracked), r0);
-            Debug.Log($"[SIMHANDS] Y + W: left moved {lMoved:0.000} m, right {rMoved:0.000} m");
-            Assert.Greater(rMoved, 0.03f, "Y + W did not move the right hand");
+            Debug.Log($"[SIMHANDS] Y + mouse: left moved {lMoved:0.000} m, right {rMoved:0.000} m");
+            Assert.Greater(rMoved, 0.03f, "Y + mouse did not move the right hand");
             Assert.Less(lMoved, 0.002f, "moving the right hand moved the left one");
 
             // T + Y together: both; the same key again: back to the body. The old hand toggles ([ / ]) do nothing.
@@ -354,7 +394,7 @@ namespace Project.Tests
 
             // Moving the right hand carries its item only.
             Vector3 pa = a.transform.position, pb = b.transform.position;
-            yield return Hold(Key.D, 0.2f);
+            yield return Drag(new Vector2(80f, 0f));
             Assert.Greater(Vector3.Distance(b.transform.position, pb), 0.03f, "the right item did not follow the right hand");
             Assert.Less(Vector3.Distance(a.transform.position, pa), 0.01f, "the left item moved with the right hand");
 
@@ -569,6 +609,69 @@ namespace Project.Tests
                 if (d.GetType().Name == "XRHandSkeletonDriver")
                     Assert.IsFalse(d.enabled, "hand-tracking skeleton drives a hand model in the simulator: " + VRTestRig.Path(d.transform));
             foreach (var h in VRHand.Both) Assert.IsFalse(h.HandTracked, h.name + " in hand-tracking mode in the simulator");
+        }
+
+        // ------------------------------------------------------------------ (f) no hand moves on its own
+
+        /// <summary>
+        /// Recorded bug: a hand moved on its own. With a hand selected W/A/S/D moved that hand (it flew off when one
+        /// walked), looking around left both hands behind (sliding across the view) and the wheel rolled the head.
+        /// </summary>
+        [UnityTest, Timeout(120000)]
+        public IEnumerator F_HandsStayWithTheBody_WalkingLookingIdle()
+        {
+            yield return LoadSim("F1", TrainingMode.Guided);
+            VRHand left = null, right = null;
+            foreach (var h in VRHand.Both) { if (h.Hand == Handedness.Left) left = h; else right = h; }
+            var head = VRTestRig.Head;
+
+            Vector3 l0 = InBody(left), r0 = InBody(right);
+            yield return VRTestRig.Wait(1.5f);
+            Assert.Less(Vector3.Distance(InBody(left), l0), 0.005f, "the left hand moved with no input");
+            Assert.Less(Vector3.Distance(InBody(right), r0), 0.005f, "the right hand moved with no input");
+
+            yield return Select(Handedness.Right);
+            Vector3 eye0 = head.localPosition;
+            yield return Hold(Key.W, 0.6f);
+            float walked = Vector3.Distance(head.localPosition, eye0);
+            Debug.Log($"[SIMHANDS] Y + W: body walked {walked:0.00} m, left hand moved {Vector3.Distance(InBody(left), l0):0.000}, right {Vector3.Distance(InBody(right), r0):0.000} (in the body frame)");
+            Assert.Greater(walked, 0.3f, "W with a hand selected did not walk the body");
+            Assert.Less(Mathf.Abs(head.localPosition.y - eye0.y), 0.01f, "walking moved the head up or down");
+            Assert.Less(Vector3.Distance(InBody(left), l0), 0.02f, "walking with the right hand selected moved the left hand");
+            Assert.Less(Vector3.Distance(InBody(right), r0), 0.02f, "W moved the selected hand instead of the body");
+
+            float yaw0 = head.eulerAngles.y;
+            yield return MouseLook(new Vector2(12f, 0f), 20);
+            float turned = Mathf.Abs(Mathf.DeltaAngle(yaw0, head.eulerAngles.y));
+            Debug.Log($"[SIMHANDS] look with a hand selected: turned {turned:0}°, left {Vector3.Distance(InBody(left), l0):0.000}, right {Vector3.Distance(InBody(right), r0):0.000}");
+            Assert.Greater(turned, 10f, "right button + mouse did not look around");
+            Assert.Less(Vector3.Distance(InBody(left), l0), 0.02f, "looking around left the left hand behind");
+            Assert.Less(Vector3.Distance(InBody(right), r0), 0.02f, "looking around left the right hand behind");
+
+            float d0 = Vector3.Distance(right.Tracked.position, head.position);
+            yield return Wheel(3);
+            float d1 = Vector3.Distance(right.Tracked.position, head.position);
+            float roll = Mathf.Abs(Mathf.DeltaAngle(0f, head.localEulerAngles.z));
+            Debug.Log($"[SIMHANDS] wheel x3: right hand {d0:0.00} -> {d1:0.00} m from the eyes, head roll {roll:0.0}°");
+            Assert.Less(roll, 0.5f, "the wheel rolled the head");
+            Assert.Greater(d1 - d0, 0.06f, "the wheel did not move the selected hand away");
+            Assert.Less(Vector3.Distance(InBody(left), l0), 0.02f, "the wheel moved the other hand");
+
+            Vector3 lBefore = InBody(left), rBefore = InBody(right);
+            yield return Drag(new Vector2(-150f, -60f));
+            Assert.Greater(Vector3.Distance(InBody(right), rBefore), 0.05f, "the mouse did not move the selected hand");
+            Assert.Less(Vector3.Distance(InBody(left), lBefore), 0.005f, "the mouse moved the hand that is not selected");
+
+            for (int i = 0; i < 12; i++) yield return Wheel(1);
+            Assert.LessOrEqual(Vector3.Distance(right.Tracked.position, head.position), VRSimulatorHands.MaxReach + 0.01f, "a hand went beyond arm's reach");
+
+            yield return Tap(Key.Y); // again: back to the body
+            Assert.AreEqual(TargetedDevices.FPS, Targeted, "Y twice did not go back to the body");
+            lBefore = InBody(left); rBefore = InBody(right);
+            yield return MouseLook(new Vector2(-12f, 0f), 20);
+            yield return Hold(Key.D, 0.4f);
+            Assert.Less(Vector3.Distance(InBody(left), lBefore), 0.02f, "looking / walking in body mode moved the left hand");
+            Assert.Less(Vector3.Distance(InBody(right), rBefore), 0.02f, "looking / walking in body mode moved the right hand");
         }
     }
 }

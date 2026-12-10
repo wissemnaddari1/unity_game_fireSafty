@@ -14,8 +14,10 @@ namespace Project.FS.XR
     /// left hand could never grab and nothing could be held in two hands; T was its trigger and Y opened its input
     /// menu, and a second press of its own hand toggle ([ / ]) switched every device to hand tracking.
     /// Here: T selects / deselects the left hand, Y the right (both together: both hands; again: back to the body);
-    /// the selected hand follows the mouse (point and aim, right button + mouse rotates, W/A/S/D/Q/E and the wheel
-    /// move it). G grips / releases the selected hand and stays latched, so each hand keeps what it holds while the
+    /// the mouse moves the selected hand around the head at its distance and aims it at the cursor, the wheel brings
+    /// it nearer / farther; W/A/S/D always walk the body (as shipped they moved the selected hand: it flew off on
+    /// its own when one walked), right button + mouse always looks around and carries both hands, which stay within
+    /// arm's reach. G grips / releases the selected hand and stays latched, so each hand keeps what it holds while the
     /// other works. F trigger (held), 1 A/X, 2 B/Y and the I/J/K/L stick go to the selected hand (release included, to
     /// the hand that pressed); M is the left controller's menu button.
     /// U toggles the one-hand assist. Bindings are changed at runtime only (the sample assets stay untouched).
@@ -77,6 +79,10 @@ namespace Project.FS.XR
             var any = Action(_sim.cycleDevicesInput);
             var ui = any != null && any.actionMap != null && any.actionMap.asset != null ? any.actionMap.asset.FindActionMap("UI") : null;
             Rebind(ui?.FindAction("ToggleInputSelectionMenu"), "<Keyboard>/y", "<Keyboard>/backslash");
+            // W/A/S/D/Q/E: read here, passed on only while no hand is selected (see Walk).
+            _move = new[] { TakeOver(_sim.translateXInput), TakeOver(_sim.translateYInput), TakeOver(_sim.translateZInput) };
+            // With a hand selected the wheel rolled the head (point-and-click mode): it moves the hand instead.
+            _sim.mouseScrollRotateSensitivity = 0f;
             RestHands();
             // The simulator starts with its default point-and-click hand (right) selected: the right controller would
             // follow the mouse from the first frame (a ray to the sky when the cursor is high) and Y would deselect it.
@@ -117,6 +123,140 @@ namespace Project.FS.XR
             if (e != null && e.FieldType == typeof(Vector3)) e.SetValue(_sim, RestEuler);
         }
 
+        // ------------------------------------------------------------------ body and hand motion
+
+        /// <summary>No hand reaches farther than this from the eyes (shoulder + arm), nor nearer than <see cref="MinReach"/> with the wheel.</summary>
+        public const float MaxReach = 0.9f, MinReach = 0.2f;
+        const float WheelStep = 0.04f; // m per wheel notch
+
+        static readonly System.Reflection.BindingFlags NP = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        static readonly System.Reflection.FieldInfo s_Hmd = typeof(XRInteractionSimulator).GetField("m_HMDState", NP);
+        static readonly System.Reflection.FieldInfo s_EyeEuler = typeof(XRInteractionSimulator).GetField("m_CenterEyeEuler", NP);
+        static readonly System.Reflection.FieldInfo[] s_Ctrl =
+        {
+            typeof(XRInteractionSimulator).GetField("m_LeftControllerState", NP), typeof(XRInteractionSimulator).GetField("m_RightControllerState", NP)
+        };
+        static readonly System.Reflection.FieldInfo[] s_CtrlEuler =
+        {
+            typeof(XRInteractionSimulator).GetField("m_LeftControllerEuler", NP), typeof(XRInteractionSimulator).GetField("m_RightControllerEuler", NP)
+        };
+
+        XRInputValueReader<float>[] _move = new XRInputValueReader<float>[3];
+        InputAction[] _moveAction = new InputAction[3];
+        float _yawBefore;
+        Vector3 _cursorDirBefore;
+        bool _handMode;
+
+        /// <summary>Hands moved this way last frame: the simulator runs after this component, so its state is read back here.</summary>
+        static bool Usable => s_Hmd != null && s_EyeEuler != null && s_Ctrl[0] != null && s_Ctrl[1] != null && s_CtrlEuler[0] != null && s_CtrlEuler[1] != null;
+
+        XRInputValueReader<float> TakeOver(XRInputValueReader<float> r)
+        {
+            if (r == null) return null;
+            int i = r == _sim.translateXInput ? 0 : r == _sim.translateYInput ? 1 : 2;
+            var a = r.inputSourceMode == XRInputValueReader.InputSourceMode.InputActionReference
+                ? (r.inputActionReference != null ? r.inputActionReference.action : null)
+                : r.inputAction;
+            if (a == null) return null;
+            a.Enable();
+            _moveAction[i] = a;
+            r.inputSourceMode = XRInputValueReader.InputSourceMode.ManualValue;
+            r.manualValue = 0f;
+            return r;
+        }
+
+        float MoveInput(int i) => _moveAction[i] != null && _moveAction[i].enabled ? _moveAction[i].ReadValue<float>() : 0f;
+
+        /// <summary>The move keys reach the simulator (its next update: it runs first, order -29991) in body mode only.</summary>
+        void FeedSimulator()
+        {
+            _handMode = LeftSelected || RightSelected;
+            for (int i = 0; i < 3; i++)
+                if (_move[i] != null) _move[i].manualValue = _handMode ? 0f : MoveInput(i);
+        }
+
+        /// <summary>The cursor's view ray, in the head's frame (so looking around alone does not move it).</summary>
+        static Vector3 CursorDirInHead()
+        {
+            var cam = PlayerLocator.IsVR && Camera.main != null ? Camera.main : null;
+            if (cam == null || Mouse.current == null) return Vector3.forward;
+            var ray = cam.ScreenPointToRay(Mouse.current.position.ReadValue());
+            return cam.transform.InverseTransformDirection(ray.direction).normalized;
+        }
+
+        /// <summary>
+        /// After the simulator's update (it runs first; changes here go out with its next one); the head yaw and cursor
+        /// are compared with their values at the end of the previous frame. With a hand selected, the simulator runs its
+        /// point-and-click mode: the right button turned the head alone (both hands left behind, sliding across the
+        /// view), the wheel rolled it, the pitch was not limited and W/A/S/D moved the hand. Here the head keeps its
+        /// pitch limit and no roll, carries both hands when it turns (as in body mode), W/A/S/D walk the body, the mouse
+        /// drags the selected hand around the head and the wheel sets its distance. In every mode a hand stays within
+        /// arm's reach.
+        /// </summary>
+        void LateUpdate()
+        {
+            if (_sim == null || !Usable) return;
+            var hmd = (XRSimulatedHMDState)s_Hmd.GetValue(_sim);
+            var eye = hmd.centerEyePosition;
+            var c = new[] { (XRSimulatedControllerState)s_Ctrl[0].GetValue(_sim), (XRSimulatedControllerState)s_Ctrl[1].GetValue(_sim) };
+            bool dirty = false;
+            if (_handMode && _sim.pointAndClickActive)
+            {
+                // Head: pitch within ±80°, no roll; its turn carries both hands around the eyes (yaw, like body mode).
+                var e = (Vector3)s_EyeEuler.GetValue(_sim);
+                float pitch = Mathf.Clamp(Mathf.DeltaAngle(0f, e.x), -80f, 80f);
+                float yawDelta = Mathf.DeltaAngle(_yawBefore, e.y);
+                e = new Vector3(pitch, e.y, 0f);
+                s_EyeEuler.SetValue(_sim, e);
+                hmd.centerEyeRotation = hmd.deviceRotation = Quaternion.Euler(e);
+                if (Mathf.Abs(yawDelta) > 1e-4f)
+                {
+                    var q = Quaternion.AngleAxis(yawDelta, Vector3.up);
+                    for (int h = 0; h < 2; h++) { c[h].devicePosition = q * (c[h].devicePosition - eye) + eye; c[h].deviceRotation = q * c[h].deviceRotation; }
+                }
+
+                // W/A/S/D: the body walks on the floor (head yaw frame), both hands with it.
+                Vector3 walk = new Vector3(MoveInput(0) * _sim.translateXSpeed, 0f, MoveInput(2) * _sim.translateZSpeed) * (_sim.bodyTranslateMultiplier * Time.deltaTime);
+                if (walk.sqrMagnitude > 0f)
+                {
+                    walk = Quaternion.Euler(0f, e.y, 0f) * walk;
+                    eye += walk;
+                    hmd.centerEyePosition = hmd.devicePosition = eye;
+                    for (int h = 0; h < 2; h++) c[h].devicePosition += walk;
+                }
+
+                // Mouse: the selected hand turns around the eyes with the cursor ray; wheel: nearer / farther.
+                var headRot = Quaternion.Euler(e);
+                var cursorDir = CursorDirInHead();
+                var drag = headRot * Quaternion.FromToRotation(_cursorDirBefore, cursorDir) * Quaternion.Inverse(headRot);
+                float wheel = Mouse.current != null ? Mouse.current.scroll.ReadValue().y : 0f; // (the simulator reads it only with the right button held)
+                for (int h = 0; h < 2; h++)
+                {
+                    if (!(h == 0 ? LeftSelected : RightSelected)) continue;
+                    var off = drag * (c[h].devicePosition - eye);
+                    if (Mathf.Abs(wheel) > 1e-4f)
+                        off = off.normalized * Mathf.Clamp(off.magnitude + Mathf.Sign(wheel) * WheelStep, MinReach, MaxReach);
+                    c[h].devicePosition = eye + off;
+                }
+                dirty = true;
+                s_Hmd.SetValue(_sim, hmd);
+            }
+
+            for (int h = 0; h < 2; h++)
+            {
+                var off = c[h].devicePosition - eye;
+                if (off.magnitude > MaxReach) { c[h].devicePosition = eye + off.normalized * MaxReach; dirty = true; }
+            }
+            if (dirty)
+                for (int h = 0; h < 2; h++)
+                {
+                    s_Ctrl[h].SetValue(_sim, c[h]);
+                    s_CtrlEuler[h].SetValue(_sim, c[h].deviceRotation.eulerAngles);
+                }
+            _yawBefore = ((Vector3)s_EyeEuler.GetValue(_sim)).y;
+            _cursorDirBefore = CursorDirInHead();
+        }
+
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
@@ -155,6 +295,7 @@ namespace Project.FS.XR
             if (_sim == null) return;
             if (oneHand.action != null && oneHand.action.WasPressedThisFrame()) VRAssist.OneHand = !VRAssist.OneHand;
             Select();
+            FeedSimulator();
             Press(grip.action, Button.Grip, latch: true);
             Press(trigger.action, Button.Trigger);
             Press(primary.action, Button.Primary);
