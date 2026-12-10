@@ -10,8 +10,24 @@ namespace Project.FirstAid
     /// (subtitles), analysis (nobody touches), shock button flashes (1.5 Hz, below the 3 Hz limit) when a
     /// shockable rhythm is found; pressing it delivers the shock (logged). Same interaction code VR/desktop.
     /// </summary>
-    public sealed class AedUnit : InteractableBehaviour, ISecondaryAction, Project.FS.XR.ILidOwner
+    public sealed class AedUnit : InteractableBehaviour, ISecondaryAction, Project.FS.XR.ILidOwner, IDebugState
     {
+        public string DebugTitle => "DAE";
+        public IEnumerable<(bool ok, string label)> DebugLines
+        {
+            get
+            {
+                yield return (IsHeld, "tenu");
+                yield return (_open, "ouvert / allumé");
+                var hands = FindAnyObjectByType<VRAedHands>();
+                int placed = 0;
+                if (hands != null) for (int i = 0; i < 2; i++) if (hands.Pad(i) != null && hands.Pad(i).placedOn >= 0) placed++;
+                yield return (placed == 2 || (_victim != null && _victim.AedAttached), "électrodes posées " + placed + "/2");
+                yield return (_shockReady, "choc prêt");
+                yield return (_victim != null, "patient " + (_victim != null ? _victim.name : "-"));
+            }
+        }
+
         static readonly List<AedUnit> s_All = new List<AedUnit>(2);
         static readonly int s_Emission = Shader.PropertyToID("_EmissionColor");
 

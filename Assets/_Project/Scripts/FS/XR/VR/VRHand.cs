@@ -69,7 +69,8 @@ namespace Project.FS.XR
         public Transform GripAttach => gripAttach != null ? gripAttach : transform;
         /// <summary>The visual hand is held back by geometry this frame.</summary>
         public bool Blocked => _blocked;
-        public bool HandTracked => trackingEvents != null && trackingEvents.handIsTracked;
+        /// <summary>Real hand tracking (never in the simulator: its hands are its controllers).</summary>
+        public bool HandTracked => trackingEvents != null && trackingEvents.handIsTracked && !PlayerModeController.SimulatorActive;
         public Transform IndexTip => poser != null ? poser.IndexTip : transform;
         /// <summary>Palm centre (world), for touch gestures (victim, door heat check).</summary>
         public Vector3 PalmPosition => transform.position;

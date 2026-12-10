@@ -580,7 +580,7 @@ namespace Project.Tests
             Assert.IsTrue(VRAssist.OneHand, "one-hand assist off in the simulator");
             var sheet = VRSimulatorCheatSheet.Instance;
             Assert.IsNotNull(sheet, "no simulator cheat sheet");
-            foreach (var a in new[] { "Trigger", "Grip", "Primary Button", "Secondary Button", "Toggle Manipulate Left", "Toggle Manipulate Right", "Cycle Devices", "Menu" })
+            foreach (var a in new[] { "Select Left Hand", "Select Right Hand", "Grip Latch", "Trigger Hold", "A/X Button", "B/Y Button", "Menu Button", "One Hand Assist", "Toggle Mouse", "Reset" })
             {
                 Assert.IsTrue(sheet.Bindings.ContainsKey(a), "cheat sheet misses the simulator action '" + a + "' (found: " + string.Join(", ", sheet.Bindings.Keys) + ")");
                 StringAssert.Contains(sheet.Bindings[a], sheet.Text, "binding of '" + a + "' not shown");

@@ -20,7 +20,9 @@ namespace Project.Tests
 
         static IEnumerable<string> Sources() =>
             Directory.GetFiles("Assets/_Project/Scripts", "*.cs", SearchOption.AllDirectories)
-                .Where(f => !f.Replace('\\', '/').Contains("/FS/XR/VR/DesktopActionCatalog.cs"));
+                .Where(f => !f.Replace('\\', '/').Contains("/FS/XR/VR/DesktopActionCatalog.cs"))
+                // The XR simulator's keys stand in for the VR controllers themselves: they are not desktop controls.
+                .Where(f => !Path.GetFileName(f).StartsWith("VRSimulator"));
 
         static HashSet<string> DesktopControls()
         {

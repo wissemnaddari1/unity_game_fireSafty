@@ -35,6 +35,8 @@ namespace Project.FS.XR
         public static PlayerModeController Instance { get; private set; }
         public PlatformMode Platform { get; private set; }
         public bool UsingSimulator { get; private set; }
+        /// <summary>The keyboard / mouse XR simulator drives the rig (controllers only, no hand tracking).</summary>
+        public static bool SimulatorActive { get; private set; }
         public string ActiveLoaderName => HeadsetDetector.LoaderName;
         public GameObject XRRoot => xrRoot;
         public DesktopPlayerController Desktop => desktopController;
@@ -48,7 +50,7 @@ namespace Project.FS.XR
         public static StartupPlatform? Override { get; set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { Override = null; AnyPlatformChanged = null; }
+        static void ResetStatics() { Override = null; AnyPlatformChanged = null; SimulatorActive = false; }
 
         void Awake()
         {
@@ -87,6 +89,7 @@ namespace Project.FS.XR
         {
             bool vr = mode == StartupPlatform.VR || mode == StartupPlatform.VRSimulator;
             UsingSimulator = mode == StartupPlatform.VRSimulator;
+            SimulatorActive = UsingSimulator;
             KeyInput.KeyboardDrivesSimulator = UsingSimulator;
             VRAssist.OneHand = UsingSimulator; // one controller at a time: one-hand assists
             Platform = vr ? PlatformMode.VR : PlatformMode.Desktop;
@@ -103,8 +106,18 @@ namespace Project.FS.XR
 
             if (UsingSimulator && _simulatorInstance == null && xrDeviceSimulatorPrefab != null)
             {
-                _simulatorInstance = Instantiate(xrDeviceSimulatorPrefab);
+                // Built under an inactive holder so its device manager wakes with hand tracking off: the simulated
+                // hand subsystem would otherwise report tracked hands and the VR hand models would follow joints the
+                // controllers never move (the hand left behind in the scene), with the interactors still on the controllers.
+                var holder = new GameObject("SimulatorHolder");
+                holder.SetActive(false);
+                _simulatorInstance = Instantiate(xrDeviceSimulatorPrefab, holder.transform);
+                foreach (var lm in _simulatorInstance.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation.SimulatedDeviceLifecycleManager>(true))
+                    lm.handTrackingCapability = false;
+                _simulatorInstance.transform.SetParent(null, false);
+                Destroy(holder);
                 _simulatorInstance.AddComponent<VRSimulatorLimits>(); // no flying on the up/down keys
+                _simulatorInstance.AddComponent<VRSimulatorHands>(); // T / Y select each hand, latched grip per hand
                 _simulatorInstance.AddComponent<VRSimulatorCheatSheet>(); // its real key bindings, on screen (F12)
             }
             if (!UsingSimulator && _simulatorInstance != null)

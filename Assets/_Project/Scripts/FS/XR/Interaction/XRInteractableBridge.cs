@@ -15,6 +15,14 @@ namespace Project.FS.XR
     [RequireComponent(typeof(InteractableBehaviour))]
     public sealed class XRInteractableBridge : MonoBehaviour
     {
+        /// <summary>Last haptic pulse sent to a VR hand (debug overlay, tests).</summary>
+        public static Handedness LastHapticHand { get; private set; }
+        public static float LastHapticTime { get; private set; } = -1f;
+        public static int HapticCount { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetHaptics() { LastHapticHand = Handedness.None; LastHapticTime = -1f; HapticCount = 0; }
+
         sealed class Proxy : IInteractor
         {
             public IXRInteractor Source;
@@ -42,6 +50,7 @@ namespace Project.FS.XR
             public Transform ViewOrigin => Source.transform;
             public void SendHaptic(float amplitude, float duration)
             {
+                LastHapticHand = Hand; LastHapticTime = Time.time; HapticCount++; // read by the debug overlay and tests
                 if (Source is XRBaseInputInteractor input) input.SendHapticImpulse(amplitude, duration);
             }
         }

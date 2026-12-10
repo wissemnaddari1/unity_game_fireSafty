@@ -75,6 +75,9 @@ namespace Project.FS.XR
         public float Charge01 => Definition == null || Definition.unlimited ? 1f : Mathf.Clamp01(_charge / Mathf.Max(0.01f, Definition.charge));
         public float Pressure01 => Definition != null && Definition.unlimited ? 1f : Mathf.Sqrt(Charge01);
         public bool IsDischarging { get; private set; }
+        /// <summary>Jet particles / discharge sound running (read only: debug overlay, tests).</summary>
+        public bool JetVfxPlaying => jet != null && jet.isPlaying && jet.emission.enabled;
+        public bool JetAudioPlaying => dischargeAudio != null && dischargeAudio.isPlaying;
         public ExtinguishingAgent Agent => Definition != null ? Definition.agent : ExtinguishingAgent.Water;
         public bool HasTarget => _hadTarget;
         /// <summary>Fire class of the node the jet hits (debug overlay), "-" when none.</summary>
@@ -471,7 +474,7 @@ namespace Project.FS.XR
             if (key == _gaugeKey) return; // text only rebuilt when a value changes (no garbage while steady)
             _gaugeKey = key;
             string col = pr > 50 ? "#5EE07A" : pr > 20 ? "#FFC23D" : "#FF5A4A";
-            _gaugeLabel.text = "<color=" + col + ">Pression " + pr + " %</color>\nCharge " + ch + " %" + (PinPulled ? "" : "\n<color=#FFC23D>Goupille en place</color>");
+            _gaugeLabel.text = "<color=" + col + ">Pression " + pr + " %</color>\nCharge " + ch + " %" + (PinPulled ? "\n<color=#7CE38B>Goupille retirée</color>" : "\n<color=#FFC23D>Goupille en place</color>");
         }
 
         /// <summary>Refill (training reset between scenarios).</summary>

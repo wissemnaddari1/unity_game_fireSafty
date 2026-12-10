@@ -95,17 +95,24 @@ namespace Project.FS.XR
             sb.Append("<b>SIMULATEUR VR</b>  <color=#8FA3B8>(F12 masquer)</color>\n");
             sb.Append("<color=#5BC8F0>Corps</color>  déplacer ").Append(K("X Translate", "A/D")).Append(" · ").Append(K("Z Translate", "S/W"))
               .Append("   monter/descendre ").Append(K("Y Translate", "Q/E")).Append(" (limité)\n");
-            sb.Append("regarder / viser : ").Append(K("Toggle Mouse", "clic droit")).Append(" + souris   réinitialiser ").Append(K("Reset", "R")).Append('\n');
-            sb.Append("<color=#5BC8F0>Choisir</color>  main gauche ").Append(K("Toggle Manipulate Left", "[")).Append("  main droite ").Append(K("Toggle Manipulate Right", "]"))
-              .Append("  tête ").Append(K("Toggle Manipulate Head", "H")).Append("  suivant ").Append(K("Cycle Devices", "Tab")).Append('\n');
-            sb.Append("<color=#5BC8F0>Main</color>  gâchette ").Append(K("Trigger", "T")).Append("   grip (saisir) ").Append(K("Grip", "G"))
-              .Append("   A/X ").Append(K("Primary Button", "1")).Append("   B/Y ").Append(K("Secondary Button", "2")).Append('\n');
-            sb.Append("joystick ").Append(K("Axis 2D", "I/J/K/L")).Append("   clic joystick ").Append(K("Primary 2D Axis Click", "3"))
-              .Append("   menu poignet ").Append(K("Menu", "M")).Append('\n');
+            sb.Append("regarder : ").Append(K("Toggle Mouse", "clic droit")).Append(" + souris   réinitialiser ").Append(K("Reset", "R")).Append('\n');
+            sb.Append("<color=#5BC8F0>Mains</color>  gauche ").Append(K("Select Left Hand", "T")).Append("   droite ").Append(K("Select Right Hand", "Y"))
+              .Append("   (bascule ; les deux ensemble = 2 mains ; même touche = retour au corps)\n");
+            sb.Append("main choisie : vise la souris, ").Append(K("Toggle Mouse", "clic droit")).Append(" + souris la tourne, ")
+              .Append(K("X Translate", "A/D")).Append(" ").Append(K("Z Translate", "S/W")).Append(" ").Append(K("Y Translate", "Q/E")).Append(" + molette la déplacent\n");
+            sb.Append("<color=#5BC8F0>Boutons</color>  grip ").Append(K("Grip Latch", "G")).Append(" saisir / lâcher (reste tenu)   gâchette ").Append(K("Trigger Hold", "F")).Append(" (maintenir)\n");
+            sb.Append("A/X ").Append(K("A/X Button", "1")).Append("   B/Y ").Append(K("B/Y Button", "2")).Append("   menu poignet ").Append(K("Menu Button", "M"))
+              .Append("   joystick ").Append(K("Axis 2D", "I/J/K/L")).Append('\n');
+            var hands = VRSimulatorHands.Instance;
+            string sel = hands == null ? "?" : hands.LeftSelected && hands.RightSelected ? "les deux" : hands.LeftSelected ? "GAUCHE" : hands.RightSelected ? "DROITE" : "corps";
+            sb.Append("<color=#7CE38B>Active : ").Append(sel);
+            if (hands != null) sb.Append("   tient : G ").Append(hands.GripLatched(Handedness.Left) ? "oui" : "non").Append(" · D ").Append(hands.GripLatched(Handedness.Right) ? "oui" : "non");
+            sb.Append("   aide une main (").Append(K("One Hand Assist", "U")).Append(") ").Append(VRAssist.OneHand ? "ON" : "OFF").Append("</color>\n");
             sb.Append("<color=#F0B43C>Jeu (une main)</color>\n");
             sb.Append("• viser + gâchette = cliquer (boutons, déclencheur, porte)\n");
             sb.Append("• collègue : viser + gâchette ou B/Y → menu, touches 1 / 2 / 3\n");
-            sb.Append("• extincteur : grip pour saisir, A/X = goupille, gâchette = levier, la buse suit la main\n");
+            sb.Append("• extincteur : grip pour saisir, autre main sur l'anneau ou A/X = goupille, gâchette = levier\n");
+            sb.Append("• couverture : une main par coin (aide : A/X = 2e coin)\n");
             sb.Append("• téléphone : menu poignet › Secours › Téléphone en main\n");
             sb.Append("• F11 debug extincteur   F1-F10 panneaux");
             return sb.ToString();
@@ -127,7 +134,7 @@ namespace Project.FS.XR
             var r = (RectTransform)box.transform;
             r.anchorMin = r.anchorMax = r.pivot = new Vector2(0f, 1f);
             r.anchoredPosition = new Vector2(16f, -16f);
-            r.sizeDelta = new Vector2(660f, 330f);
+            r.sizeDelta = new Vector2(780f, 400f);
             var img = box.AddComponent<Image>();
             img.color = new Color(0.03f, 0.05f, 0.08f, 0.8f);
             img.raycastTarget = false;
@@ -152,11 +159,11 @@ namespace Project.FS.XR
         void Update()
         {
             // The simulator enables its actions in its own OnEnable / first frames: refresh until they are known.
-            if (_text != null && (!_keys.ContainsKey("Trigger") || !_keys.ContainsKey("Cycle Devices")) && (_retry -= Time.unscaledDeltaTime) <= 0f)
+            // Refreshed twice a second: the active hand, what each holds and the assist state change while playing.
+            if (_text != null && (_retry -= Time.unscaledDeltaTime) <= 0f)
             {
                 _retry = 0.5f;
-                Collect();
-                CollectEnabled();
+                if (!_keys.ContainsKey("Select Left Hand") || !_keys.ContainsKey("Cycle Devices")) { Collect(); CollectEnabled(); }
                 _text.text = Compose();
             }
             if (KeyInput.Down(Key.F12)) Shown = !Shown;

@@ -4,10 +4,21 @@ namespace Project.FS.XR
 {
     /// <summary>
     /// VR fire blanket: enables the corner grips only while it is unfolded and in a hand, and shapes the cloth from the
-    /// hands (two hands: spread between them; one hand: hanging centred under it).
+    /// hands (two hands: spread between them; one hand: hanging centred under it; one hand with the one-hand assist,
+    /// A/X: spread full width as if the other hand held the far corner).
     /// </summary>
-    public sealed class VRCornerGrips : MonoBehaviour
+    public sealed class VRCornerGrips : MonoBehaviour, Project.Core.ISecondaryAction
     {
+        /// <summary>One-hand assist: the single hand holds it spread full width.</summary>
+        public bool Spread { get; private set; }
+        public string SecondaryLabel => "Déplier en grand";
+
+        public void Secondary(Project.Core.IInteractor interactor)
+        {
+            if (_grab == null) _grab = GetComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>();
+            if (VRAssist.OneHand && _blanket != null && _blanket.IsDeployed && _grab != null && _grab.interactorsSelecting.Count == 1) Spread = !Spread;
+        }
+
         FireBlanket _blanket;
         Collider[] _grips;
 
@@ -37,10 +48,11 @@ namespace Project.FS.XR
                 Vector3 h = HandPoint(_grab.interactorsSelecting[0]);
                 Vector3 across = Vector3.ProjectOnPlane(_grab.interactorsSelecting[0].transform.right, Vector3.up);
                 if (across.sqrMagnitude < 1e-4f) across = Vector3.right;
-                across = across.normalized * 0.3f;
+                across = across.normalized * (Spread && VRAssist.OneHand ? 0.55f : 0.3f);
                 _blanket.HoldEdge(h - across, h + across);
             }
             else if (_blanket != null) _blanket.ReleaseEdge();
+            if (_grab != null && _grab.interactorsSelecting.Count != 1) Spread = false;
         }
 
         UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable _grab;
