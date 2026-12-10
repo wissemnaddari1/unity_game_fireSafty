@@ -19,6 +19,7 @@ namespace Project.FS.XR
         Canvas _canvas;
         BoxCollider _box;
         VRPokeButton _poke;
+        bool _lit;
         readonly Vector3[] _corners = new Vector3[4];
 
         public Button Button => _button;
@@ -75,6 +76,13 @@ namespace Project.FS.XR
         {
             if (_button == null || _canvas == null) { s_ByButton.Remove(_button); Destroy(gameObject); return; }
             Follow();
+            // Ray hover highlight (the uGUI button's own highlighted colour), as with the XR UI module.
+            bool lit = _box.enabled && _poke.Hovered && _button.IsInteractable();
+            if (lit != _lit && _button.targetGraphic != null)
+            {
+                _lit = lit;
+                _button.targetGraphic.CrossFadeColor(lit ? _button.colors.highlightedColor : _button.colors.normalColor, 0.08f, true, true);
+            }
         }
 
         /// <summary>Sits on the button's rectangle, its +Z (press side) toward the viewer.</summary>

@@ -31,6 +31,15 @@ namespace Project.FS.XR
         VRBodyController _body;
 
         public static VRInputMap Instance { get; private set; }
+
+        /// <summary>
+        /// When true this frame, presses coming from the controllers are ignored (Simulate still passes). Used while a
+        /// VR menu takes the simulator's number keys (1/2/3 choose options; the simulator also maps 1 = A/X, 2 = B/Y).
+        /// </summary>
+        public static Func<bool> SuppressDevice;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => SuppressDevice = null;
         public event Action<VRButton, Handedness> Pressed;
 
         void Awake()
@@ -69,6 +78,7 @@ namespace Project.FS.XR
 
         void Update()
         {
+            if (SuppressDevice != null && SuppressDevice()) return;
             if (_secL.WasPressedThisFrame()) Simulate(VRButton.Secondary, Handedness.Left);
             if (_secR.WasPressedThisFrame()) Simulate(VRButton.Secondary, Handedness.Right);
             if (_priL.WasPressedThisFrame()) Simulate(VRButton.Primary, Handedness.Left);

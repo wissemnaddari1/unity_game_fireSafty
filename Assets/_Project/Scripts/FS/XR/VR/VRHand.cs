@@ -11,7 +11,7 @@ namespace Project.FS.XR
 {
     /// <summary>
     /// One VR hand (replaces the controller model and the desktop body). The realistic rigged hand (XR Hands model,
-    /// skin material, a floating hand ending at a capped wrist: no arm, sleeve or watch) follows the tracked controller, and the grab / poke interactors ride on it:
+    /// skin material, a floating hand whose wrist end fades out: no arm, sleeve, watch, disc or cap) follows the tracked controller, and the grab / poke interactors ride on it:
     /// <list type="bullet">
     /// <item>Physical hand: a kinematic body swept from its last pose to the tracked pose; walls, desks and people stop
     /// it (the real hand continues, the visual hand and what it holds stay outside). Far apart → it catches up.</item>
@@ -64,6 +64,8 @@ namespace Project.FS.XR
         public Transform Tracked => tracked;
         public XRBaseInputInteractor GrabInteractor => grabInteractor;
         public XRPokeInteractor PokeInteractor => pokeInteractor;
+        /// <summary>This hand as a game interactor (bridge proxy of its grab interactor): haptics, logs, orders.</summary>
+        public IInteractor Interactor => grabInteractor != null ? XRInteractableBridge.For(grabInteractor) : null;
         public Transform GripAttach => gripAttach != null ? gripAttach : transform;
         /// <summary>The visual hand is held back by geometry this frame.</summary>
         public bool Blocked => _blocked;
@@ -102,9 +104,86 @@ namespace Project.FS.XR
         void Start()
         {
             if (grabInteractor != null && grabInteractor.targetFilter == null) grabInteractor.targetFilter = new VRPartFirstFilter();
+            ConfigureRay();
             if (poser == null) return;
             var m = poser.transform;
             _modelParent = m.parent; _modelPos = m.localPosition; _modelRot = m.localRotation; _modelScale = m.localScale;
+            MakePokeIndicator();
+        }
+
+        static Material s_RayMat;
+
+        /// <summary>
+        /// The hand ray: a thin (4 mm) line, drawn only while it points at UI or something it can use; nothing when it
+        /// hits nothing. XRI's line came with Default-Line, a legacy particle shader URP does not draw.
+        /// </summary>
+        void ConfigureRay()
+        {
+            if (tracked == null) return;
+            if (s_RayMat == null)
+            {
+                var sh = Shader.Find("Sprites/Default");
+                if (sh == null) sh = Shader.Find("Universal Render Pipeline/Unlit");
+                s_RayMat = new Material(sh) { name = "HandRay" };
+            }
+            foreach (var cvc in tracked.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Interactors.Visuals.CurveVisualController>(true))
+            {
+                if (cvc.lineRenderer != null)
+                {
+                    cvc.lineRenderer.sharedMaterial = s_RayMat;
+                    cvc.lineRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    cvc.lineRenderer.receiveShadows = false;
+                    cvc.lineRenderer.startWidth = 0.004f;
+                    cvc.lineRenderer.endWidth = 0.003f;
+                    cvc.lineRenderer.sortingOrder = 200; // over world-space menus (canvas order 70), not hidden behind them
+                }
+                cvc.baseLineMaterial = s_RayMat;
+                cvc.emptyHitMaterial = s_RayMat;
+                cvc.customizeLinePropertiesForState = true;
+                cvc.linePropertyAnimationSpeed = Mathf.Max(cvc.linePropertyAnimationSpeed, 20f);
+                var on = new Color(0.85f, 0.97f, 1f);
+                cvc.uiHitProperties = RayProps(cvc.uiHitProperties, on, 0.85f, 0.004f);
+                cvc.hoverHitProperties = RayProps(cvc.hoverHitProperties, on, 0.85f, 0.004f);
+                cvc.uiPressHitProperties = RayProps(cvc.uiPressHitProperties, new Color(0.45f, 0.85f, 1f), 1f, 0.005f);
+                cvc.selectHitProperties = RayProps(cvc.selectHitProperties, new Color(0.45f, 0.85f, 1f), 1f, 0.004f);
+                cvc.noValidHitProperties = RayProps(cvc.noValidHitProperties, on, 0f, 0.003f);
+            }
+        }
+
+        static UnityEngine.XR.Interaction.Toolkit.Interactors.Visuals.LineProperties RayProps(UnityEngine.XR.Interaction.Toolkit.Interactors.Visuals.LineProperties p, Color c, float alpha, float width)
+        {
+            p ??= new UnityEngine.XR.Interaction.Toolkit.Interactors.Visuals.LineProperties();
+            p.adjustWidth = true;
+            p.startWidth = width;
+            p.endWidth = width * 0.75f;
+            p.endWidthScaleDistanceFactor = 0f;
+            p.adjustGradient = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(c, 0f), new GradientColorKey(c, 1f) },
+                      new[] { new GradientAlphaKey(alpha * 0.4f, 0f), new GradientAlphaKey(alpha, 0.15f), new GradientAlphaKey(alpha * 0.6f, 1f) });
+            p.gradient = g;
+            return p;
+        }
+
+        Renderer _pokeDot;
+        /// <summary>Small glowing dot on the index fingertip (the poke point), shown while the hand is empty.</summary>
+        public Renderer PokeIndicator => _pokeDot;
+
+        void MakePokeIndicator()
+        {
+            if (poser == null || poser.IndexTip == null || _pokeDot != null) return;
+            var dot = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            dot.name = "PokeIndicator";
+            Destroy(dot.GetComponent<Collider>());
+            dot.layer = gameObject.layer;
+            dot.transform.SetParent(poser.IndexTip, false);
+            dot.transform.localPosition = Vector3.zero;
+            float s = 0.007f / Mathf.Max(1e-4f, poser.IndexTip.lossyScale.x); // 7 mm in the world
+            dot.transform.localScale = Vector3.one * s;
+            _pokeDot = dot.GetComponent<Renderer>();
+            _pokeDot.sharedMaterial = RuntimeMaterials.Glow(new Color(0.55f, 0.9f, 1f));
+            _pokeDot.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _pokeDot.receiveShadows = false;
         }
 
         void OnEnable()
@@ -215,6 +294,11 @@ namespace Project.FS.XR
             if (_punchCooldown > 0f) _punchCooldown -= dt;
             if (tracked != null) _lastTracked = tracked.position;
             UpdateFingers(dt);
+            if (_pokeDot != null)
+            {
+                bool dotOn = PlayerLocator.IsVR && Held == null;
+                if (_pokeDot.enabled != dotOn) _pokeDot.enabled = dotOn;
+            }
         }
 
         void OnTriggerEnter(Collider other) => TryPunch(other, _velocity.magnitude);
