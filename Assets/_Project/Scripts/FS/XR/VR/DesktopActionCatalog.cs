@@ -49,6 +49,8 @@ namespace Project.FS.XR
             new Entry { desktop = "F8", action = "Debug panel 8", vr = "Wrist menu › Debug › F8", handler = Wrist },
             new Entry { desktop = "F9", action = "Debug panel 9", vr = "Wrist menu › Debug › F9", handler = Wrist },
             new Entry { desktop = "F10", action = "Character gizmos", vr = "Wrist menu › Debug › F10", handler = Wrist },
+            new Entry { desktop = "F11", action = "Extinguisher debug overlay (held, pin, lever, aim, PASS)", vr = "Wrist menu › Debug › F11", handler = Wrist },
+            new Entry { desktop = "F12", action = "XR simulator cheat sheet (its real key bindings)", vr = "-", handler = "Project.FS.XR.VRSimulatorCheatSheet" },
             new Entry { desktop = "M", action = "Evaluation debug: guided / evaluation", vr = "Wrist menu › Debug › M", handler = Wrist },
 
             // ---- first aid

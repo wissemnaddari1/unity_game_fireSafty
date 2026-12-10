@@ -11,6 +11,10 @@ namespace Project.FS.XR
     /// The jet queries the fire simulation (NonAlloc) at 10 Hz and applies the agent with an aim quality
     /// computed from where the jet crosses the flame column. Wrong agent → flare-up / shock hazard,
     /// logged and scored. Charge, pressure gauge, lever, hose and haptics are all driven here.
+    /// VR: one hand holds the body by the handle (grip); the second hand can take the hose / nozzle (third grab
+    /// point: the pin ring); trigger on the holding hand squeezes the lever; held in one hand, the nozzle points where
+    /// that controller points (real sweep). A gauge label shows pressure and charge while held; the aim line (where the
+    /// jet goes) shows in Guided mode.
     /// </summary>
     public sealed class Extinguisher : InteractableBehaviour, ISecondaryAction
     {
@@ -58,6 +62,13 @@ namespace Project.FS.XR
         float _targetDistance = -1f, _targetAimH, _targetLateral;
         Quaternion _nozzleRest;
         Vector3 _nozzleRestPos;
+        LineRenderer _aimLine;
+        TMPro.TextMeshPro _gaugeLabel;
+        Transform _gaugeFace;
+        float _gaugeLabelT;
+        int _gaugeKey = -1;
+        readonly Vector3[] _aimPts = new Vector3[12];
+        public const float HoseLength = 0.62f;
 
         public PassTracker Pass => _pass;
         public bool PinPulled => pin == null || pin.Pulled;
@@ -66,6 +77,15 @@ namespace Project.FS.XR
         public bool IsDischarging { get; private set; }
         public ExtinguishingAgent Agent => Definition != null ? Definition.agent : ExtinguishingAgent.Water;
         public bool HasTarget => _hadTarget;
+        /// <summary>Fire class of the node the jet hits (debug overlay), "-" when none.</summary>
+        public string TargetFireClass { get; private set; } = "-";
+        /// <summary>The lever is squeezed (trigger / mouse), whether or not anything comes out.</summary>
+        public bool LeverPressed => IsUsing;
+        /// <summary>Lever travel 0..1 (0.12 = blocked by the pin).</summary>
+        public float LeverTravel => _leverT;
+        public Transform Lever => lever;
+        public LineRenderer AimLine => _aimLine;
+        public TMPro.TextMeshPro GaugeLabel => _gaugeLabel;
         public float TargetAimHeight01 => _targetAimH;
         public float TargetDistance => _targetDistance;
         public Transform Nozzle => nozzle;
@@ -89,6 +109,7 @@ namespace Project.FS.XR
             if (nozzlePivot != null) { _nozzleRest = nozzlePivot.localRotation; _nozzleRestPos = nozzlePivot.localPosition; }
             if (pin != null) pin.Bind(this);
             if (jet != null) { var em = jet.emission; em.enabled = false; }
+            _gaugeFace = transform.Find("GaugeFace");
             UpdateGauge();
         }
 
@@ -215,6 +236,8 @@ namespace Project.FS.XR
         void LateUpdate()
         {
             UpdateHose();
+            UpdateAimLine();
+            UpdateGaugeLabel();
             if (tetherAnchor != null && IsHeld)
             {
                 // Hose reel: the nozzle cannot be carried further than the hose length.
@@ -248,9 +271,17 @@ namespace Project.FS.XR
                 float kh = 1f - Mathf.Exp(-30f * dt);
                 nozzlePivot.SetPositionAndRotation(Vector3.Lerp(nozzlePivot.position, hp, kh), Quaternion.Slerp(nozzlePivot.rotation, hr, kh));
             }
+            else if (IsHeld && Holder != null && Holder.Kind == InteractorKind.XRController && Holder.AttachPoint != null)
+            {
+                // VR, one hand: the nozzle points where the holding controller points (aim and sweep with the real
+                // hand; the simulator's one-hand mode uses the same rule).
+                Vector3 f = Holder.AttachPoint.forward;
+                Quaternion want = Quaternion.LookRotation(f, Mathf.Abs(f.y) > 0.95f ? Holder.AttachPoint.up : Vector3.up);
+                nozzlePivot.rotation = Quaternion.Slerp(nozzlePivot.rotation, want, 1f - Mathf.Exp(-18f * dt));
+            }
             else
             {
-                // VR one hand / resting: the nozzle follows the aim pose (held) or hangs in its holder.
+                // Resting (or another holder): the nozzle follows the aim pose (held) or hangs in its holder.
                 Quaternion want = IsHeld && aimPose != null ? aimPose.localRotation : _nozzleRest;
                 nozzlePivot.localRotation = Quaternion.Slerp(nozzlePivot.localRotation, want, k);
             }
@@ -266,6 +297,7 @@ namespace Project.FS.XR
 
             _hadTarget = false;
             _targetDistance = -1f;
+            TargetFireClass = "-";
             var fs = FireSystem.Instance;
             if (fs == null || nozzle == null) return;
             float range = (def != null ? def.range : 4f) * Mathf.Lerp(0.45f, 1f, p);
@@ -288,6 +320,7 @@ namespace Project.FS.XR
                         if (d < bestD)
                         {
                             bestD = d;
+                            TargetFireClass = fs.ClassOf(node).ToString();
                             _targetAimH = aimH;
                             Vector3 flatTo = fs.Sim.Position(node) - origin; flatTo.y = 0f;
                             Vector3 flatDir = dir; flatDir.y = 0f;
@@ -358,23 +391,87 @@ namespace Project.FS.XR
             // Positions are in the LineRenderer's local space (useWorldSpace = false) so the hose also
             // looks right in edit mode and on prefabs placed anywhere.
             Transform lr = hose.transform;
-            Vector3 a = lr.InverseTransformPoint(hoseRoot.position);
-            Vector3 b = lr.InverseTransformPoint(nozzlePivot.position);
-            float len = Vector3.Distance(a, b);
-            // Quadratic Bezier with a sag below the straight line.
-            Vector3 mid = (a + b) * 0.5f + lr.InverseTransformDirection(Vector3.down) * Mathf.Clamp(0.25f - len * 0.1f, 0.04f, 0.25f);
-            Vector3 c1 = a + lr.InverseTransformDirection(hoseRoot.forward) * 0.08f;
+            // A soft hose: cubic Bezier leaving the valve along the outlet and entering the nozzle along its axis,
+            // with the slack of a ~62 cm hose hanging below (never a straight stiff rod).
+            Vector3 wa = hoseRoot.position, wb = nozzlePivot.position;
+            float d = Vector3.Distance(wa, wb);
+            float L = tetherAnchor != null ? Mathf.Max(d * 1.08f, d + 0.3f) : Mathf.Max(HoseLength, d * 1.05f);
+            float slack = Mathf.Sqrt(Mathf.Max(0f, L * L - d * d)) * 0.5f;
+            float handle = Mathf.Clamp(d * 0.35f, 0.05f, 0.25f);
+            Vector3 w1 = wa + hoseRoot.forward * handle + Vector3.down * slack * 0.6f;
+            Vector3 w2 = wb - nozzlePivot.forward * handle + Vector3.down * slack * 0.9f;
+            Vector3 a = lr.InverseTransformPoint(wa), c1 = lr.InverseTransformPoint(w1), c2 = lr.InverseTransformPoint(w2), b = lr.InverseTransformPoint(wb);
             int count = _hosePts.Length;
             for (int i = 0; i < count; i++)
             {
-                float t = i / (count - 1f);
-                Vector3 p0 = Vector3.Lerp(c1, mid, t);
-                Vector3 p1 = Vector3.Lerp(mid, b, t);
-                _hosePts[i] = Vector3.Lerp(p0, p1, t);
+                float t = i / (count - 1f), u = 1f - t;
+                _hosePts[i] = u * u * u * a + 3f * u * u * t * c1 + 3f * u * t * t * c2 + t * t * t * b;
             }
-            _hosePts[0] = a;
             if (hose.positionCount != count) hose.positionCount = count;
             hose.SetPositions(_hosePts);
+        }
+
+        /// <summary>Guided mode, VR, held: a thin line along the jet's path (nozzle forward, with the agent's drop).</summary>
+        void UpdateAimLine()
+        {
+            bool on = IsHeld && nozzle != null && PlayerLocator.IsVR && GameSession.Mode == TrainingMode.Guided;
+            if (!on) { if (_aimLine != null && _aimLine.enabled) _aimLine.enabled = false; return; }
+            if (_aimLine == null)
+            {
+                var go = new GameObject("AimLine");
+                go.transform.SetParent(transform, false);
+                _aimLine = go.AddComponent<LineRenderer>();
+                _aimLine.useWorldSpace = true;
+                _aimLine.widthMultiplier = 0.006f;
+                _aimLine.numCapVertices = 2;
+                _aimLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _aimLine.receiveShadows = false;
+                _aimLine.sharedMaterial = RuntimeMaterials.Glow(new Color(0.2f, 0.9f, 1f));
+                _aimLine.positionCount = _aimPts.Length;
+            }
+            _aimLine.enabled = true;
+            float range = (Definition != null ? Definition.range : 4f) * Mathf.Lerp(0.45f, 1f, Pressure01);
+            float drop = Agent == ExtinguishingAgent.Water || Agent == ExtinguishingAgent.Foam ? 0.045f : 0.015f;
+            Vector3 o = nozzle.position, f = nozzle.forward;
+            for (int i = 0; i < _aimPts.Length; i++)
+            {
+                float t = range * i / (_aimPts.Length - 1f);
+                _aimPts[i] = o + f * t + Vector3.down * drop * t * t;
+            }
+            _aimLine.SetPositions(_aimPts);
+        }
+
+        /// <summary>VR, held: pressure and charge in words above the gauge, turned to the eyes (refreshed at 5 Hz).</summary>
+        void UpdateGaugeLabel()
+        {
+            bool on = IsHeld && PlayerLocator.IsVR && PlayerLocator.Head != null;
+            if (!on) { if (_gaugeLabel != null && _gaugeLabel.gameObject.activeSelf) _gaugeLabel.gameObject.SetActive(false); return; }
+            if (_gaugeLabel == null)
+            {
+                var go = new GameObject("GaugeLabel");
+                go.transform.SetParent(transform, false);
+                _gaugeLabel = go.AddComponent<TMPro.TextMeshPro>();
+                _gaugeLabel.rectTransform.sizeDelta = new Vector2(0.2f, 0.06f);
+                _gaugeLabel.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+                _gaugeLabel.fontSize = 0.12f;
+                _gaugeLabel.alignment = TMPro.TextAlignmentOptions.Center;
+                _gaugeLabel.color = Color.white;
+                _gaugeLabel.outlineWidth = 0.25f;
+                _gaugeLabel.outlineColor = new Color32(0, 0, 0, 255);
+            }
+            if (!_gaugeLabel.gameObject.activeSelf) _gaugeLabel.gameObject.SetActive(true);
+            Vector3 anchor = _gaugeFace != null ? _gaugeFace.position : transform.position + transform.up * 0.5f;
+            var head = PlayerLocator.Head;
+            Vector3 p = anchor + Vector3.up * 0.07f + (head.position - anchor).normalized * 0.03f;
+            _gaugeLabel.transform.SetPositionAndRotation(p, Quaternion.LookRotation(p - head.position, Vector3.up));
+            if ((_gaugeLabelT -= Time.deltaTime) > 0f) return;
+            _gaugeLabelT = 0.2f;
+            int pr = Mathf.RoundToInt(Pressure01 * 100f), ch = Mathf.RoundToInt(Charge01 * 100f);
+            int key = pr * 1000 + ch * 2 + (PinPulled ? 1 : 0);
+            if (key == _gaugeKey) return; // text only rebuilt when a value changes (no garbage while steady)
+            _gaugeKey = key;
+            string col = pr > 50 ? "#5EE07A" : pr > 20 ? "#FFC23D" : "#FF5A4A";
+            _gaugeLabel.text = "<color=" + col + ">Pression " + pr + " %</color>\nCharge " + ch + " %" + (PinPulled ? "" : "\n<color=#FFC23D>Goupille en place</color>");
         }
 
         /// <summary>Refill (training reset between scenarios).</summary>

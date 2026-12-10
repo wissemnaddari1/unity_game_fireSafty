@@ -10,7 +10,7 @@ namespace Project.FS.XR
     public sealed class ExtinguisherPin : InteractableBehaviour
     {
         /// <summary>VR: how far the ring must be pulled out of the valve before the pin comes free (metres).</summary>
-        public const float PullDistance = 0.04f;
+        public const float PullDistance = 0.08f;
 
         Extinguisher _owner;
         bool _pulling;

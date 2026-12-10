@@ -58,6 +58,7 @@ namespace Project.FS.XR
                 var l = new List<Item>();
                 Key[] f = { Key.F1, Key.F2, Key.F3, Key.F4, Key.F5, Key.F6, Key.F7, Key.F8, Key.F9, Key.F10 };
                 for (int i = 0; i < f.Length; i++) l.Add(new Item { label = "F" + (i + 1), key = f[i] });
+                l.Add(new Item { label = "F11 Extincteur", key = Key.F11 });
                 l.Add(new Item { label = "M  Guidé/Éval", key = Key.M });
                 return l;
             });
