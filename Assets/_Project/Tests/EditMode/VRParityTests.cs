@@ -49,7 +49,11 @@ namespace Project.Tests
         [Test]
         public void EveryVRTwin_HandlerTypeExists()
         {
-            var types = AppDomain.CurrentDomain.GetAssemblies().SelectMany(a => { try { return a.GetTypes(); } catch { return Type.EmptyTypes; } })
+            // The project's own (player) assemblies, as Unity compiles them: not AppDomain.GetAssemblies (may list unloaded ones).
+            var types = UnityEditor.Compilation.CompilationPipeline.GetAssemblies(UnityEditor.Compilation.AssembliesType.PlayerWithoutTestAssemblies)
+                .Select(a => { try { return System.Reflection.Assembly.Load(a.name); } catch { return null; } })
+                .Where(a => a != null)
+                .SelectMany(a => { try { return a.GetTypes(); } catch { return Type.EmptyTypes; } })
                 .Select(t => t.FullName).ToHashSet();
             var bad = DesktopActionCatalog.All.Where(e => string.IsNullOrEmpty(e.handler) || !types.Contains(e.handler))
                 .Select(e => e.desktop + " → " + e.handler).ToList();

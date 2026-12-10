@@ -77,6 +77,44 @@ namespace Project.FS.XR
             var any = Action(_sim.cycleDevicesInput);
             var ui = any != null && any.actionMap != null && any.actionMap.asset != null ? any.actionMap.asset.FindActionMap("UI") : null;
             Rebind(ui?.FindAction("ToggleInputSelectionMenu"), "<Keyboard>/y", "<Keyboard>/backslash");
+            RestHands();
+            // The simulator starts with its default point-and-click hand (right) selected: the right controller would
+            // follow the mouse from the first frame (a ray to the sky when the cursor is high) and Y would deselect it.
+            // Start with no hand selected: the mouse looks around, T / Y pick a hand.
+#pragma warning disable CS0618
+            _sim.targetedDeviceInput = TargetedDevices.FPS;
+#pragma warning restore CS0618
+        }
+
+        /// <summary>
+        /// Where the simulated controllers start, relative to the headset: a natural hold, ~0.34 m from the eyes, a little
+        /// below and to each side, tilted 10° down, so both hands are in view and both rays land on a board ahead.
+        /// Not lower or flatter: the left wrist menu's "watch check" would open it at rest.
+        /// </summary>
+        public static readonly Vector3 LeftRest = new Vector3(-0.15f, -0.08f, 0.30f), RightRest = new Vector3(0.15f, -0.08f, 0.30f);
+        public static readonly Vector3 RestEuler = new Vector3(10f, 0f, 0f);
+
+        /// <summary>
+        /// The simulator starts its controllers 5 cm under the eyes, 30 cm ahead and level (its own default): hands at
+        /// eye height whose rays pass over a board below eye level. Start them at <see cref="LeftRest"/> instead.
+        /// </summary>
+        void RestHands()
+        {
+            SetControllerPose("m_LeftControllerState", "m_LeftControllerEuler", LeftRest);
+            SetControllerPose("m_RightControllerState", "m_RightControllerEuler", RightRest);
+        }
+
+        void SetControllerPose(string field, string eulerField, Vector3 local)
+        {
+            const System.Reflection.BindingFlags np = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var f = typeof(XRInteractionSimulator).GetField(field, np);
+            if (f == null || f.FieldType != typeof(XRSimulatedControllerState)) return;
+            var s = (XRSimulatedControllerState)f.GetValue(_sim);
+            s.devicePosition = local;
+            s.deviceRotation = Quaternion.Euler(RestEuler);
+            f.SetValue(_sim, s);
+            var e = typeof(XRInteractionSimulator).GetField(eulerField, np); // the simulator rotates from this when a hand is manipulated
+            if (e != null && e.FieldType == typeof(Vector3)) e.SetValue(_sim, RestEuler);
         }
 
         void OnDestroy()

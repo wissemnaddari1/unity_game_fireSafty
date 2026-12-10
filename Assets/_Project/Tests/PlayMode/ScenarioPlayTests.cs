@@ -74,6 +74,14 @@ namespace Project.Tests
                     foreach (var t in c.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 5;
                     c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = ui; c.planeDistance = 1f;
                 }
+            // World-space panels (VR menus and boards, put on the UI layer) belong to the scene: depth-tested like in
+            // the headset, so a hand in front of a board hides it: off the UI layer for both passes (the overlay pass
+            // would paste them over everything).
+            var worldUi = new System.Collections.Generic.List<(Transform t, int layer)>();
+            foreach (var c in Object.FindObjectsByType<Canvas>())
+                if (c.renderMode == RenderMode.WorldSpace && c.isRootCanvas && c.gameObject.activeInHierarchy)
+                    foreach (var t in c.GetComponentsInChildren<Transform>(true))
+                        if (t.gameObject.layer == 5) { worldUi.Add((t, 5)); t.gameObject.layer = 0; }
             Canvas.ForceUpdateCanvases();
             var rt = new RenderTexture(1600, 900, 24);
             var prev = cam.targetTexture;
@@ -92,6 +100,7 @@ namespace Project.Tests
             ui.backgroundColor = new Color(0f, 0f, 0f, 0f);
             ui.targetTexture = uiRt;
             ui.Render();
+            foreach (var (t, layer) in worldUi) if (t != null) t.gameObject.layer = layer; // (not in the overlay pass either)
             RenderTexture.active = uiRt;
             var uiTex = new Texture2D(1600, 900, TextureFormat.RGBA32, false);
             uiTex.ReadPixels(new Rect(0, 0, 1600, 900), 0, 0);

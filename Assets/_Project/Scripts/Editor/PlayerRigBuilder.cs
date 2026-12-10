@@ -264,7 +264,7 @@ namespace Project.EditorTools
                 camGo.transform.SetParent(offset, false);
                 camGo.tag = "MainCamera";
                 var cam = camGo.AddComponent<Camera>();
-                cam.nearClipPlane = 0.02f;
+                cam.nearClipPlane = 0.05f;
                 camGo.AddComponent<AudioListener>();
                 camGo.AddComponent<UniversalAdditionalCameraData>();
                 var tpd = camGo.AddComponent<TrackedPoseDriver>();
@@ -341,7 +341,7 @@ namespace Project.EditorTools
                 var fade = fadeGo.AddComponent<ScreenFade>();
                 EditorKit.Wire(fade, "sphere", mr);
                 EditorKit.Wire(body, "fade", fade);
-                origin.Camera.nearClipPlane = 0.02f;
+                origin.Camera.nearClipPlane = 0.05f;
             }
             xr.AddComponent<VRInputMap>();
             BuildHandPoses();

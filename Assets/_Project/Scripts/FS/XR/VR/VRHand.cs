@@ -106,10 +106,43 @@ namespace Project.FS.XR
         {
             if (grabInteractor != null && grabInteractor.targetFilter == null) grabInteractor.targetFilter = new VRPartFirstFilter();
             ConfigureRay();
-            if (poser == null) return;
-            var m = poser.transform;
-            _modelParent = m.parent; _modelPos = m.localPosition; _modelRot = m.localRotation; _modelScale = m.localScale;
-            MakePokeIndicator();
+            if (poser != null)
+            {
+                var m = poser.transform;
+                _modelParent = m.parent; _modelPos = m.localPosition; _modelRot = m.localRotation; _modelScale = m.localScale;
+                MakePokeIndicator();
+            }
+            var skin = new System.Collections.Generic.List<Renderer>();
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+                if (r != _pokeDot && r.GetComponentInParent<XRBaseInteractable>() == null) skin.Add(r);
+            _skin = skin.ToArray();
+        }
+
+        /// <summary>
+        /// A controller closer than this to the eyes hides its hand (shown again past <see cref="ShowFartherThan"/>):
+        /// at a few cm a hand-sized mesh would fill the view, cut open by the near plane. Also covers the first frames,
+        /// before the controller has a pose and sits at the tracking origin, i.e. in the eyes.
+        /// </summary>
+        public const float HideCloserThan = 0.12f, ShowFartherThan = 0.14f;
+        Renderer[] _skin = System.Array.Empty<Renderer>();
+        /// <summary>The hand mesh is hidden because the controller is at the eyes (<see cref="HideCloserThan"/>).</summary>
+        public bool HiddenNearFace { get; private set; }
+
+        void HideNearFace()
+        {
+            var head = PlayerLocator.Head;
+            bool hide = false;
+            if (head != null && PlayerLocator.IsVR)
+            {
+                float d = Vector3.Distance(tracked != null ? tracked.position : transform.position, head.position);
+                hide = HiddenNearFace ? d < ShowFartherThan : d < HideCloserThan;
+            }
+            if (hide == HiddenNearFace) return;
+            HiddenNearFace = hide;
+            foreach (var r in _skin) if (r != null) r.forceRenderingOff = hide;
+            // Its rays too: from a hidden hand at the eyes they would start as a wide wedge across the view.
+            if (tracked != null)
+                foreach (var l in tracked.GetComponentsInChildren<LineRenderer>(true)) l.forceRenderingOff = hide;
         }
 
         static Material s_RayMat;
@@ -295,9 +328,10 @@ namespace Project.FS.XR
             if (_punchCooldown > 0f) _punchCooldown -= dt;
             if (tracked != null) _lastTracked = tracked.position;
             UpdateFingers(dt);
+            HideNearFace();
             if (_pokeDot != null)
             {
-                bool dotOn = PlayerLocator.IsVR && Held == null;
+                bool dotOn = PlayerLocator.IsVR && Held == null && !HiddenNearFace;
                 if (_pokeDot.enabled != dotOn) _pokeDot.enabled = dotOn;
             }
         }

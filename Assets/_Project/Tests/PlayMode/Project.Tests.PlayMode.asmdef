@@ -5,6 +5,7 @@
         "Project.Core",
         "Project.Fire",
         "Project.FS.XR",
+        "Project.Campaign",
         "Project.FS.Environment",
         "Project.AI",
         "UnityEngine.TestRunner",

@@ -29,7 +29,7 @@ namespace Project.FS.XR
             // Behind the world panel (1.6 m): the death fade darkens the world, never the death panel.
             { "HUD_Health", new Spec { role = Role.HeadSheet, distance = 2.4f, width = 2.4f, drop = 0.08f } },
             { "DemoOverlay", new Spec { role = Role.HeadSheet, distance = 1.6f, width = 1.6f, drop = 0.05f } },
-            { "MainMenu", new Spec { role = Role.Diegetic, distance = 2.0f, width = 2.4f, drop = 0.1f } },
+            { "MainMenu", new Spec { role = Role.Diegetic, distance = 1.4f, width = 1.8f, drop = 0.2f } },
         };
 
         /// <summary>Widgets hidden in VR (the wrist panel shows them, or they are desktop-only): no HUD bar floats in the view.</summary>
@@ -57,6 +57,8 @@ namespace Project.FS.XR
             public readonly List<(Transform t, Vector3 scale)> hidden = new List<(Transform, Vector3)>();
             public readonly List<(Transform t, Vector3 scale)> grown = new List<(Transform, Vector3)>();
             public readonly List<(RectTransform t, Transform parent, int index)> moved = new List<(RectTransform, Transform, int)>();
+            public GameObject board;
+            public Component rayCaster;
             public bool placed;
             public float since;
         }
@@ -69,6 +71,23 @@ namespace Project.FS.XR
         float _nextScan;
 
         public static VRCanvasPresenter Instance => s_Instance;
+
+        static readonly Dictionary<string, (Pose pose, Object owner)> s_Anchors = new Dictionary<string, (Pose, Object)>();
+
+        /// <summary>
+        /// Stands a diegetic canvas at a fixed world pose (the menu board in front of the menu spawn) instead of in
+        /// front of wherever the head happens to be while the headset pose settles.
+        /// </summary>
+        public static void Anchor(string canvasName, Pose pose, Object owner) => s_Anchors[canvasName] = (pose, owner);
+
+        /// <summary>
+        /// Back to head-relative, only if <paramref name="owner"/> still owns the anchor: on a scene reload the new
+        /// scene's owner anchors before the old one is destroyed.
+        /// </summary>
+        public static void Unanchor(string canvasName, Object owner)
+        {
+            if (s_Anchors.TryGetValue(canvasName, out var a) && (a.owner == owner || a.owner == null)) s_Anchors.Remove(canvasName);
+        }
         public Canvas WorldPanel => _world;
         public int ConvertedCount => _done.Count;
 
@@ -112,7 +131,12 @@ namespace Project.FS.XR
         void Scan()
         {
             _scratch.Clear();
-            foreach (var c in FindObjectsByType<Canvas>()) if (c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay) _scratch.Add(c);
+            // The simulator's own overlays (its device panel, our cheat sheet) are for the flat Game view of a desk
+            // session: left on the screen, never turned into sheets floating in front of the menu board.
+            foreach (var c in FindObjectsByType<Canvas>())
+                if (c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay
+                    && c.GetComponentInParent<UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation.XRInteractionSimulator>(true) == null)
+                    _scratch.Add(c);
             foreach (var c in _scratch) Convert(c);
             // Buttons of converted canvases (new pages, report buttons...) get proxies.
             foreach (var kv in _done) if (kv.Key != null) VRUIButtonProxy.EnsureFor(kv.Key);
@@ -148,6 +172,7 @@ namespace Project.FS.XR
                 if (System.Array.IndexOf(Hidden, t.name) >= 0 && IsHudWidget(t, canvas)) { c.hidden.Add((t, t.localScale)); t.localScale = Vector3.zero; }
                 else if (System.Array.IndexOf(Overfill, t.name) >= 0) { c.grown.Add((t, t.localScale)); t.localScale = t.localScale * 3f; }
             }
+            if (spec.role == Role.Diegetic) MakeBoard(c);
             foreach (var t in canvas.GetComponentsInChildren<RectTransform>(true))
                 if (System.Array.IndexOf(WorldPanels, t.name) >= 0 && t.parent != null && t.parent.GetComponentInParent<Canvas>() == canvas && !IsInside(t, c.moved))
                     MoveToWorld(t, c);
@@ -194,6 +219,29 @@ namespace Project.FS.XR
             for (int i = 0; i < _kids.Count; i++) _kids[i].SetSiblingIndex(i);
         }
 
+        /// <summary>
+        /// A diegetic panel is a board the hand rays land on anywhere (not only on its few buttons): a tracked-device
+        /// raycaster and a dark backing behind the page. The rays then end on the board instead of going on to the
+        /// wall or to infinity; buttons are still pressed through their proxies (finger, ray + trigger).
+        /// </summary>
+        static void MakeBoard(Converted c)
+        {
+            var canvas = c.canvas;
+            if (canvas.GetComponent<UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster>() == null)
+                c.rayCaster = canvas.gameObject.AddComponent<UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster>();
+            var go = new GameObject("VR_Board", typeof(RectTransform), typeof(Image));
+            go.layer = canvas.gameObject.layer;
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(canvas.transform, false);
+            rt.SetAsFirstSibling();
+            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+            rt.offsetMin = new Vector2(-40f, -40f); rt.offsetMax = new Vector2(40f, 40f);
+            var img = go.GetComponent<Image>();
+            img.color = new Color(0.06f, 0.08f, 0.11f, 0.82f);
+            img.raycastTarget = true;
+            c.board = go;
+        }
+
         int Key(Transform t) => _order.TryGetValue(t, out int k) ? k : 0;
 
         void EnsureWorld()
@@ -221,6 +269,12 @@ namespace Project.FS.XR
             Vector3 fwd = Vector3.ProjectOnPlane(head.forward, Vector3.up);
             if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.ProjectOnPlane(head.up, Vector3.up);
             fwd.Normalize();
+            if (c.spec.role == Role.Diegetic && s_Anchors.TryGetValue(c.canvas.name, out var anchor))
+            {
+                rt.SetPositionAndRotation(anchor.pose.position, anchor.pose.rotation);
+                c.placed = true;
+                return;
+            }
             Vector3 want = head.position + fwd * c.spec.distance - Vector3.up * c.spec.drop;
             // A diegetic panel is stood once, in front of the player (re-stood during its first second, while the
             // headset pose settles); a head sheet follows.
@@ -281,6 +335,8 @@ namespace Project.FS.XR
                 if (scaler != null) scaler.uiScaleMode = c.scaleMode;
                 rt.localPosition = c.pos; rt.localRotation = c.rot; rt.localScale = c.scale; rt.sizeDelta = c.size;
                 VRUIButtonProxy.RemoveFor(c.canvas);
+                if (c.board != null) Destroy(c.board);
+                if (c.rayCaster != null) Destroy(c.rayCaster);
             }
             _done.Clear();
             if (_world != null) { VRUIButtonProxy.RemoveFor(_world); Destroy(_world.gameObject); _world = null; }

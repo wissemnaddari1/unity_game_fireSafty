@@ -152,6 +152,22 @@ namespace Project.FS.XR
             }
         }
 
+        /// <summary>
+        /// Stick movement and teleport on or off (snap turn and the player's own steps stay): off in the main menu,
+        /// a hub with nowhere to go.
+        /// </summary>
+        public void SetTravel(bool on)
+        {
+            if (xrRoot == null) return;
+            foreach (var p in xrRoot.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Locomotion.LocomotionProvider>(true))
+                if (p is UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement.ContinuousMoveProvider
+                    || p is UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation.TeleportationProvider)
+                    p.enabled = on;
+            TravelEnabled = on;
+        }
+
+        public bool TravelEnabled { get; private set; } = true;
+
         public void Warp(Transform spawn)
         {
             if (spawn != null) Warp(spawn.position, spawn.eulerAngles.y);

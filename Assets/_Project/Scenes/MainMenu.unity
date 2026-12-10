@@ -1159,7 +1159,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Project.Campaign::Project.Campaign.MenuVRRig
   rigPrefab: {fileID: 5993016976306969162, guid: 0381d4836a38bc843b33577bd71ff2ee, type: 3}
   menuCamera: {fileID: 851590564}
-  standAt: {x: 0, y: 0, z: -1.6}
+  standAt: {x: 0, y: 0, z: 0}
   yaw: 0
 --- !u!114 &1166805132
 MonoBehaviour:

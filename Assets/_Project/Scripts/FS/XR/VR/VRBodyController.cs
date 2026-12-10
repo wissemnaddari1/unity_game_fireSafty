@@ -331,6 +331,12 @@ namespace Project.FS.XR
             return true;
         }
 
+        /// <summary>
+        /// A grabbable item is never a floor: in a level it is a loose (dynamic) prop anyway; on a static display (the
+        /// menu's kinematic AED case, 20 cm high) the body would otherwise step up onto it.
+        /// </summary>
+        static bool IsProp(Collider c) => c.GetComponentInParent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>() != null;
+
         readonly RaycastHit[] _groundHits = new RaycastHit[16];
 
         bool HeadOverlapsVertically(Vector3 headPos)
@@ -353,7 +359,7 @@ namespace Project.FS.XR
             {
                 var h = _groundHits[i];
                 if (h.distance <= 0f && h.point == Vector3.zero) continue; // started inside it
-                if (!Blocks(h.collider) || (found && h.distance >= hit.distance)) continue;
+                if (!Blocks(h.collider) || IsProp(h.collider) || (found && h.distance >= hit.distance)) continue;
                 hit = h; found = true;
             }
             if (found && hit.normal.y >= Mathf.Cos(slopeLimit * Mathf.Deg2Rad))
@@ -368,6 +374,8 @@ namespace Project.FS.XR
                     transform.position = p;
                     _verticalVelocity = 0f;
                     Grounded = true;
+                    _lastFloor = new Vector3(feet.x, p.y, feet.z);
+                    _hasFloor = true;
                     return;
                 }
             }
@@ -375,6 +383,22 @@ namespace Project.FS.XR
             Grounded = false;
             _verticalVelocity = Mathf.Max(_verticalVelocity + gravity * dt, -20f);
             transform.position += Vector3.up * (_verticalVelocity * dt);
+            // Off the edge of the level (a headset walked past the last floor): never fall forever, back onto the
+            // last floor stood on, facing the same way.
+            if (_hasFloor && transform.position.y < _lastFloor.y - FallLimit)
+            {
+                var head = Head;
+                Vector3 f = head != null ? Vector3.ProjectOnPlane(head.forward, Vector3.up) : transform.forward;
+                WarpHeadTo(_lastFloor, f.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(f).eulerAngles.y : transform.eulerAngles.y);
+                FallRecoveries++;
+            }
         }
+
+        /// <summary>A fall deeper than this below the last floor is off the level: the body is put back on that floor.</summary>
+        public const float FallLimit = 5f;
+        Vector3 _lastFloor;
+        bool _hasFloor;
+        /// <summary>How many times the body was put back after falling off the level (tests, diagnostics).</summary>
+        public int FallRecoveries { get; private set; }
     }
 }
