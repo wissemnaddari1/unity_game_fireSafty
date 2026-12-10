@@ -399,7 +399,8 @@ namespace Project.EditorTools
         static void WidenInteractionMasks(Transform ctrl)
         {
             int add = 0;
-            foreach (var l in new[] { "Interactable", "NPC" }) { int li = LayerMask.NameToLayer(l); if (li >= 0) add |= 1 << li; }
+            // UI: VR buttons (menus, phone keys, proxies of world canvases) must be reachable by the hand ray.
+            foreach (var l in new[] { "Interactable", "NPC", "UI" }) { int li = LayerMask.NameToLayer(l); if (li >= 0) add |= 1 << li; }
             int env = LayerMask.NameToLayer("Environment");
             foreach (var mb in ctrl.GetComponentsInChildren<MonoBehaviour>(true))
             {
@@ -422,7 +423,7 @@ namespace Project.EditorTools
         /// <summary>
         /// Realistic hands replace the controller models: a VRHand per side under Camera Offset (follows the tracked
         /// controller, stopped by geometry), the rigged XR Hands model with skin ending at the wrist (floating hands:
-        /// no forearm, sleeve, cuff or watch; the open wrist is closed by a cap mesh),
+        /// no forearm, sleeve, cuff or watch; the wrist end fades out),
         /// the grab attach (the near-far interactor's attach controller follows it), the poke point on the index tip,
         /// and XR Hands skeleton driving when hand tracking is active.
         /// </summary>
@@ -473,7 +474,7 @@ namespace Project.EditorTools
 
                 // Wrist pivot: fingers along +Z (controller forward), back of the hand toward +X (right) / -X (left).
                 var wrist = EditorKit.Pivot("Wrist", handGo.transform, new Vector3(right ? 0.022f : -0.022f, -0.012f, -0.075f), new Vector3(0f, 0f, right ? -90f : 90f));
-                var poser = HandModel(wrist, s, right, skin); // floating hand: ends at the wrist (capped)
+                var poser = HandModel(wrist, s, right, skin); // floating hand: ends at the wrist (soft fade)
                 var grip = EditorKit.Pivot("GripAttach", handGo.transform, Vector3.zero);
 
                 var events = handGo.AddComponent<XRHandTrackingEvents>();
@@ -556,7 +557,7 @@ namespace Project.EditorTools
 
         /// <summary>
         /// Desktop first-person hand: an animated pivot (the arm swing stays) carrying only the rigged hand, which ends
-        /// at a capped wrist; no forearm, sleeve, cuff or watch geometry.
+        /// at a softly faded wrist; no forearm, sleeve, cuff or watch geometry.
         /// </summary>
         static Transform ArmChain(Transform parent, string side, Vector3 pos, Vector3 euler, Material skin,
             bool right, out Transform handMount, out HandPoser poser)
@@ -611,131 +612,85 @@ namespace Project.EditorTools
         /// <summary>
         /// Places the rigged hand on the wrist pivot: fingers along the forearm (+Z), back of the hand up, real
         /// size (<see cref="HandLength"/> wrist to middle fingertip), whatever the model's own axes and scale. Adds the
-        /// HandPoser and closes the open wrist (<see cref="WristCap"/>).
+        /// HandPoser and fades the wrist end (<see cref="WristFade"/>).
         /// </summary>
         /// <summary>Adult hand, wrist crease to middle fingertip (m).</summary>
         public const float HandLength = 0.18f;
 
+        /// <summary>Wrist fade band toward the fingers (m): the last few cm of the hand dissolve.</summary>
+        public const float WristFadeBand = 0.03f;
+
         /// <summary>
-        /// Closes the hand mesh where it ends at the wrist: finds the open boundary loop nearest the wrist joint (in
-        /// the bind pose) and fills it with a shallow dome, rigid on the wrist bone (hand tracking moves it with the
-        /// wrist). Both faces are built, so no hole shows from any wrist angle.
+        /// Soft wrist end (no flat disc, no hole, no cylinder cap): bakes a fade into a copy of the hand mesh's vertex
+        /// alpha — 0 at the end of the mesh behind the wrist, 1 <see cref="WristFadeBand"/> toward the fingers — measured
+        /// in the bind pose along the hand axis. The Project/HandSkin material dissolves the skin by that alpha (screen
+        /// dither, still opaque), so the hand ends in a short fade like the hands of VR games.
         /// </summary>
-        static void WristCap(GameObject model, Transform wristBone, Vector3 towardFingers, Material skin, string side)
+        static void WristFade(GameObject model, Transform wristBone, Vector3 towardFingers, string side)
         {
             var smr = model.GetComponentInChildren<SkinnedMeshRenderer>();
-            var mesh = smr != null ? smr.sharedMesh : null;
-            if (mesh == null || wristBone == null) return;
-            var verts = mesh.vertices;
-            var bw = mesh.boneWeights;
-            var bind = mesh.bindposes;
+            var src = smr != null ? smr.sharedMesh : null;
+            if (src == null || wristBone == null) return;
+            var verts = src.vertices;
+            var bw = src.boneWeights;
+            var bind = src.bindposes;
             var bones = smr.bones;
-            var world = new Vector3[verts.Length];
+            var s = new float[verts.Length];
+            float minS = float.MaxValue;
             for (int i = 0; i < verts.Length; i++)
             {
-                if (bw.Length != verts.Length || bones == null || bones.Length == 0) { world[i] = smr.transform.TransformPoint(verts[i]); continue; }
-                var w = bw[i];
-                Vector3 p = Vector3.zero;
-                void Add(int b, float wt) { if (wt > 0f && b < bones.Length && bones[b] != null) p += wt * (bones[b].localToWorldMatrix * bind[b]).MultiplyPoint3x4(verts[i]); }
-                Add(w.boneIndex0, w.weight0); Add(w.boneIndex1, w.weight1); Add(w.boneIndex2, w.weight2); Add(w.boneIndex3, w.weight3);
-                world[i] = p;
+                Vector3 p;
+                if (bw.Length != verts.Length || bones == null || bones.Length == 0) p = smr.transform.TransformPoint(verts[i]);
+                else
+                {
+                    var w = bw[i];
+                    p = Vector3.zero;
+                    void Add(int b, float wt) { if (wt > 0f && b < bones.Length && bones[b] != null) p += wt * (bones[b].localToWorldMatrix * bind[b]).MultiplyPoint3x4(verts[i]); }
+                    Add(w.boneIndex0, w.weight0); Add(w.boneIndex1, w.weight1); Add(w.boneIndex2, w.weight2); Add(w.boneIndex3, w.weight3);
+                }
+                s[i] = Vector3.Dot(p - wristBone.position, towardFingers);
+                if (s[i] < minS) minS = s[i];
             }
-            // Weld UV / normal seams (same position, different vertex) so only real openings are boundaries.
-            float tol = Mathf.Max(1e-6f, mesh.bounds.size.magnitude * 1e-4f);
-            var weld = new int[verts.Length];
-            var cells = new System.Collections.Generic.Dictionary<Vector3Int, int>();
+            // The band starts at the very end of the mesh; it never reaches past the wrist crease into the palm.
+            float band = Mathf.Clamp(-minS + 0.008f, 0.015f, WristFadeBand);
+            var colors = new Color[verts.Length];
+            int faded = 0;
             for (int i = 0; i < verts.Length; i++)
             {
-                var k = Vector3Int.RoundToInt(verts[i] / tol);
-                if (!cells.TryGetValue(k, out int id)) { id = i; cells[k] = i; }
-                weld[i] = id;
+                float a = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((s[i] - minS) / band));
+                colors[i] = new Color(1f, 1f, 1f, a);
+                if (a < 0.999f) faded++;
             }
-            var edges = new System.Collections.Generic.Dictionary<long, int>();
-            var tris = mesh.triangles;
-            long Key(int a, int b) => a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
-            for (int t = 0; t < tris.Length; t += 3)
-                for (int e = 0; e < 3; e++)
-                {
-                    int a = weld[tris[t + e]], b = weld[tris[t + (e + 1) % 3]];
-                    if (a == b) continue;
-                    long key = Key(a, b);
-                    edges[key] = edges.TryGetValue(key, out int n) ? n + 1 : 1;
-                }
-            var next = new System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<int>>();
-            foreach (var kv in edges)
+            var mesh = Object.Instantiate(src);
+            mesh.name = "HandFade_" + side;
+            mesh.colors = colors;
+            var saved = ProcMesh.Save(mesh, "HandFade_" + side);
+            var mso = new SerializedObject(saved);
+            var rd = mso.FindProperty("m_IsReadable");
+            if (rd != null && !rd.boolValue) { rd.boolValue = true; mso.ApplyModifiedPropertiesWithoutUndo(); }
+            smr.sharedMesh = saved;
+            Debug.Log($"[PlayerRigBuilder] {side} wrist fade: mesh ends {-minS * 100f:0.0} cm behind the wrist joint, band {band * 100f:0.0} cm, {faded}/{verts.Length} vertices faded");
+        }
+
+        static Material HandSkinMaterial(Material fallback)
+        {
+            const string path = "Assets/_Project/Art/Generated/Materials/Skin_Hand_Fade.mat";
+            var shader = Shader.Find("Project/HandSkin");
+            if (shader == null) { Debug.LogWarning("[PlayerRigBuilder] Project/HandSkin shader missing: hands keep the plain skin (no wrist fade)"); return fallback; }
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
             {
-                if (kv.Value != 1) continue;
-                int a = (int)(kv.Key >> 32), b = (int)(kv.Key & 0xffffffffL);
-                if (!next.TryGetValue(a, out var la)) next[a] = la = new System.Collections.Generic.List<int>();
-                if (!next.TryGetValue(b, out var lb)) next[b] = lb = new System.Collections.Generic.List<int>();
-                la.Add(b); lb.Add(a);
+                EditorKit.EnsureFolder("Assets/_Project/Art/Generated/Materials");
+                m = new Material(shader) { name = "Skin_Hand_Fade" };
+                AssetDatabase.CreateAsset(m, path);
             }
-            // Walk the boundary loops; keep the one whose centre is nearest the wrist joint.
-            var seen = new System.Collections.Generic.HashSet<int>();
-            System.Collections.Generic.List<int> best = null;
-            float bestD = float.MaxValue;
-            int loops = 0;
-            foreach (int start in next.Keys)
-            {
-                if (seen.Contains(start)) continue;
-                var loop = new System.Collections.Generic.List<int>();
-                int prev = -1, cur = start;
-                while (cur >= 0 && seen.Add(cur))
-                {
-                    loop.Add(cur);
-                    int nx = -1;
-                    foreach (int c in next[cur]) if (c != prev && !seen.Contains(c)) { nx = c; break; }
-                    prev = cur; cur = nx;
-                }
-                loops++;
-                if (loop.Count < 6) continue;
-                Vector3 c0 = Vector3.zero;
-                foreach (int i in loop) c0 += world[i];
-                c0 /= loop.Count;
-                float d = Vector3.Distance(c0, wristBone.position);
-                if (d < bestD) { bestD = d; best = loop; }
-            }
-            if (best == null || bestD > 0.05f)
-            {
-                Debug.Log($"[PlayerRigBuilder] {side} hand mesh closed at the wrist ({tris.Length / 3} triangles, {edges.Count} edges, {loops} open loops): no cap needed");
-                return;
-            }
-            // Cap in wrist-bone space: rim = the loop, centre pushed 5 mm out of the hand (a rounded end, not a flat cut).
-            var cap = new GameObject(side + "_WristCap");
-            cap.transform.SetParent(wristBone, false);
-            Vector3 centre = Vector3.zero;
-            foreach (int i in best) centre += world[i];
-            centre /= best.Count;
-            Vector3 outward = -towardFingers.normalized;
-            Vector3 dome = centre + outward * 0.005f;
-            int n2 = best.Count;
-            var v = new Vector3[(n2 + 1) * 2];
-            var tri = new int[n2 * 6];
-            for (int s2 = 0; s2 < 2; s2++)
-            {
-                int o = s2 * (n2 + 1);
-                v[o] = cap.transform.InverseTransformPoint(dome);
-                for (int i = 0; i < n2; i++) v[o + 1 + i] = cap.transform.InverseTransformPoint(world[best[i]]);
-            }
-            // Outer face winding: its normal must point out of the hand.
-            Vector3 nrm = Vector3.Cross(world[best[0]] - dome, world[best[1]] - dome);
-            bool flip = Vector3.Dot(nrm, outward) < 0f;
-            for (int i = 0; i < n2; i++)
-            {
-                int a = 1 + i, b = 1 + (i + 1) % n2;
-                int[] outer = flip ? new[] { 0, b, a } : new[] { 0, a, b };
-                tri[i * 6 + 0] = outer[0]; tri[i * 6 + 1] = outer[1]; tri[i * 6 + 2] = outer[2];
-                int o = n2 + 1; // inner face: same rim, reversed
-                tri[i * 6 + 3] = o + outer[0]; tri[i * 6 + 4] = o + outer[2]; tri[i * 6 + 5] = o + outer[1];
-            }
-            var m = new Mesh { name = "WristCap_" + side, vertices = v, triangles = tri };
-            m.RecalculateNormals();
-            m.RecalculateBounds();
-            cap.AddComponent<MeshFilter>().sharedMesh = ProcMesh.Save(m, "WristCap_" + side);
-            var mr = cap.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = skin;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            Debug.Log($"[PlayerRigBuilder] {side} wrist capped: rim {n2} vertices, {bestD * 100f:0.0} cm from the wrist joint ({loops} boundary loops)");
+            m.shader = shader;
+            Color c = fallback != null && fallback.HasProperty("_BaseColor") ? fallback.GetColor("_BaseColor") : new Color(0.80f, 0.60f, 0.46f);
+            m.SetColor("_BaseColor", c);
+            m.SetFloat("_Smoothness", 0.4f);
+            m.enableInstancing = true;
+            EditorUtility.SetDirty(m);
+            return m;
         }
 
         static HandPoser HandModel(Transform hand, string side, bool right, Material skin)
@@ -757,10 +712,11 @@ namespace Project.EditorTools
             go.transform.rotation = Quaternion.LookRotation(hand.forward, hand.up) * Quaternion.Inverse(Quaternion.LookRotation(fwd, up)) * go.transform.rotation;
             go.transform.localScale *= HandLength / len;
             go.transform.position += hand.position - wrist.position;
-            WristCap(go, wrist, fwd, skin, side);
+            WristFade(go, wrist, fwd, side);
+            var handSkin = HandSkinMaterial(skin);
             foreach (var smr in go.GetComponentsInChildren<SkinnedMeshRenderer>())
             {
-                smr.sharedMaterial = skin;
+                smr.sharedMaterial = handSkin;
                 smr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 smr.updateWhenOffscreen = true; // always in view, right in front of the camera
             }
