@@ -34,6 +34,15 @@ namespace Project.FirstAid
         readonly StringBuilder _number = new StringBuilder(8);
         readonly StringBuilder _sb = new StringBuilder(256);
         float _sinceStored;
+        Renderer[] _renderers;
+        bool _shown = true;
+
+        /// <summary>A hand this close to the pocket reveals the phone (it is not drawn in the pocket otherwise).</summary>
+        public const float RevealDistance = 0.18f;
+        /// <summary>In the chest pocket (belt socket).</summary>
+        public bool InPocket => _grab != null && _grab.isSelected && _grab.interactorsSelecting.Count > 0 && _grab.interactorsSelecting[0] is XRSocketInteractor;
+        /// <summary>Drawn: out of the pocket, or a hand reaching for it.</summary>
+        public bool Shown => _shown;
 
         public string Number => _number.ToString();
         public XRGrabInteractable Grab => _grab;
@@ -160,9 +169,38 @@ namespace Project.FirstAid
             t.color = Color.white;
         }
 
+        /// <summary>Into a free hand (left first; the right dials): wrist menu › Secours, or the simulator's one-hand use.</summary>
+        public bool TakeInHand()
+        {
+            foreach (var h in new[] { VRHand.Left, VRHand.Right })
+            {
+                if (h == null || h.GrabInteractor == null || h.GrabInteractor.hasSelection) continue;
+                var gi = h.GrabInteractor;
+                var mgr = gi.interactionManager;
+                if (mgr == null) continue;
+                if (_grab.isSelected) mgr.SelectExit(_grab.interactorsSelecting[0], (IXRSelectInteractable)_grab);
+                transform.SetPositionAndRotation(h.GripAttach.position, h.GripAttach.rotation);
+                mgr.SelectEnter((IXRSelectInteractor)gi, (IXRSelectInteractable)_grab);
+                SetShown(true);
+                return true;
+            }
+            return false;
+        }
+
+        bool _storePending;
+
+        void SetShown(bool on)
+        {
+            if (on == _shown) return;
+            _shown = on;
+            if (_renderers == null) _renderers = GetComponentsInChildren<Renderer>(true);
+            foreach (var r in _renderers) if (r != null) r.enabled = on;
+        }
+
         /// <summary>Back into the chest pocket (belt socket) when there is one free.</summary>
         public void Store()
         {
+            _storePending = true;
             foreach (var s in FindObjectsByType<XRSocketInteractor>())
             {
                 if (!s.name.Contains("Chest") || s.hasSelection) continue;
@@ -256,8 +294,18 @@ namespace Project.FirstAid
         void Update()
         {
             if (_call == null) { _call = EmergencyCall.Instance; if (_call != null) { _call.Changed -= Render; _call.Changed += Render; Render(); } }
+            // In the pocket the phone is not drawn (seen from the eyes it was a black bar on the chest) until a hand
+            // reaches for it.
+            bool reach = false;
+            if (InPocket)
+                foreach (var h in VRHand.Both)
+                    if (h != null && (h.PalmPosition - transform.position).sqrMagnitude < RevealDistance * RevealDistance) reach = true;
+            SetShown(!InPocket || reach);
             // Dropped and left lying around for 20 s (or fallen far): back into the pocket.
-            if (_grab.isSelected) { _sinceStored = 0f; return; }
+            // The chest socket cannot take the phone on its spawn frame (not registered yet): keep trying, holding it
+            // there, instead of letting it fall to the floor.
+            if (_grab.isSelected) { _sinceStored = 0f; if (InPocket || _grab.interactorsSelecting.Count > 0) _storePending = false; return; }
+            if (_storePending) { Store(); return; }
             _sinceStored += Time.deltaTime;
             var head = PlayerLocator.Head;
             if (_sinceStored > 20f || (head != null && (transform.position - head.position).sqrMagnitude > 25f)) { _sinceStored = 0f; Store(); }

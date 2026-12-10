@@ -67,6 +67,7 @@ namespace Project.FirstAid
             else
             {
                 l.Add(new VRWristMenu.Item { label = "Appel (P)", key = Key.P });
+                if (VRPhone.Instance != null) l.Add(new VRWristMenu.Item { label = "Téléphone en main", action = () => { if (VRPhone.Instance != null) VRPhone.Instance.TakeInHand(); } });
                 l.Add(new VRWristMenu.Item { label = "Bilan MIST (H)", key = Key.H });
             }
             return l;
