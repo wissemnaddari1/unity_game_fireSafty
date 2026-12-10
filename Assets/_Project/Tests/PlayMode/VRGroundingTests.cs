@@ -165,6 +165,10 @@ namespace Project.Tests
                 if (c.transform.IsChildOf(body.transform)) continue;
                 var rb = c.attachedRigidbody;
                 if (rb != null && !rb.isKinematic) continue;
+                // Carried in a hand or a body socket (phone in the chest pocket, belt items): rides with the player,
+                // as VRBodyController.Blocks treats it.
+                var xi = c.GetComponentInParent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRBaseInteractable>();
+                if (xi != null && xi.isSelected) continue;
                 Assert.Fail("body inside " + c.name + " while walking into " + obstacle + " (head " + head.position + ")");
             }
             foreach (var c in Physics.OverlapSphere(head.position, 0.08f, body.EnvironmentMask, QueryTriggerInteraction.Ignore))
@@ -172,6 +176,10 @@ namespace Project.Tests
                 if (c.transform.IsChildOf(body.transform)) continue;
                 var rb = c.attachedRigidbody;
                 if (rb != null && !rb.isKinematic) continue;
+                // Carried in a hand or a body socket (phone in the chest pocket, belt items): rides with the player,
+                // as VRBodyController.Blocks treats it.
+                var xi = c.GetComponentInParent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRBaseInteractable>();
+                if (xi != null && xi.isSelected) continue;
                 if (body.HeadBlocked) continue; // vertical overlap (desk top / ceiling) is faded to black, not pushed
                 Assert.Fail("head inside " + c.name + " while walking into " + obstacle);
             }

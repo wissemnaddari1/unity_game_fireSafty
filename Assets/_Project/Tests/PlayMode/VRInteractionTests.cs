@@ -102,7 +102,7 @@ namespace Project.Tests
         }
 
         /// <summary>Moves a hand (pointing pose) so its index fingertip comes from 3 cm in front of a button and presses it.</summary>
-        static IEnumerator PokeButton(VRHand hand, VRPokeButton b)
+        internal static IEnumerator PokeButton(VRHand hand, VRPokeButton b)
         {
             hand.GripOverride = 1f;
             hand.TriggerOverride = 0f;
