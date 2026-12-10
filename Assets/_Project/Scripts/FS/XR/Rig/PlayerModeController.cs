@@ -88,6 +88,7 @@ namespace Project.FS.XR
             bool vr = mode == StartupPlatform.VR || mode == StartupPlatform.VRSimulator;
             UsingSimulator = mode == StartupPlatform.VRSimulator;
             KeyInput.KeyboardDrivesSimulator = UsingSimulator;
+            VRAssist.OneHand = UsingSimulator; // one controller at a time: one-hand assists
             Platform = vr ? PlatformMode.VR : PlatformMode.Desktop;
 
             // Desktop root holds the avatar mesh, first-person arms, CharacterController and Cinemachine cameras:
@@ -104,6 +105,7 @@ namespace Project.FS.XR
             {
                 _simulatorInstance = Instantiate(xrDeviceSimulatorPrefab);
                 _simulatorInstance.AddComponent<VRSimulatorLimits>(); // no flying on the up/down keys
+                _simulatorInstance.AddComponent<VRSimulatorCheatSheet>(); // its real key bindings, on screen (F12)
             }
             if (!UsingSimulator && _simulatorInstance != null)
             {
@@ -113,6 +115,7 @@ namespace Project.FS.XR
 
             PlayerLocator.IsVR = vr;
             PlayerLocator.Head = Head;
+            VRUIInput.Apply(vr); // VR: XR UI Input Module (rays + poke); Desktop: mouse
             PlayerLocator.Body = vr ? (xrRoot != null ? xrRoot.transform : transform)
                                     : (desktopController != null ? desktopController.transform : transform);
 
