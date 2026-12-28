@@ -54,6 +54,7 @@ namespace Project.Fire
         readonly int[] _circuit;
         readonly int[] _gasLine;
         readonly bool[] _smothered;
+        readonly bool[] _held;
         readonly float[] _reigniteTimer;
         readonly float[] _gasCloudTimer;
         readonly float[] _burnTime;
@@ -114,6 +115,7 @@ namespace Project.Fire
             _circuit = new int[maxNodes];
             _gasLine = new int[maxNodes];
             _smothered = new bool[maxNodes];
+            _held = new bool[maxNodes];
             _reigniteTimer = new float[maxNodes];
             _gasCloudTimer = new float[maxNodes];
             _burnTime = new float[maxNodes];
@@ -232,6 +234,13 @@ namespace Project.Fire
         // Control API (scenario, equipment)
         // =====================================================================
 
+        /// <summary>A held fire keeps its last <see cref="HeldFuel"/> of fuel and burns at <see cref="HeldIntensity"/> until put out.</summary>
+        public const float HeldFuel = 0.35f, HeldIntensity = 0.55f;
+
+        /// <summary>Guided training: this fire waits for the trainee instead of burning itself out (no spread meanwhile).</summary>
+        public void SetHeld(int node, bool held) { if ((uint)node < (uint)_nodeCount) _held[node] = held; }
+        public bool IsHeld(int node) => (uint)node < (uint)_nodeCount && _held[node];
+
         public void Ignite(int node, float intensity = 0.15f)
         {
             if ((uint)node >= (uint)_nodeCount || _fuelMass[node] <= 0f) return;
@@ -245,6 +254,12 @@ namespace Project.Fire
             if (re) Stats.Reignitions++;
             if (!_anyIgnited) { _anyIgnited = true; Stats.FirstIgnitionTime = Time; }
             Raise(re ? FireEventType.Reignited : FireEventType.Ignited, node, _intensity[node]);
+        }
+
+        /// <summary>Moves a node (a burning object being carried). Its heat links stay those of <see cref="Build"/>.</summary>
+        public void SetNodePosition(int node, Vector3 position)
+        {
+            if ((uint)node < (uint)_nodeCount) _pos[node] = position;
         }
 
         public void SetDoorOpen(int door, float open01)
@@ -427,6 +442,8 @@ namespace Project.Fire
             int r = _room[i];
             float oxygen = r >= 0 ? _oxygen[r] : 1f;
             float cap = _smothered[i] ? 0f : SmoothStep(0.35f, 0.75f, oxygen);
+            bool waiting = _held[i] && !_smothered[i] && _fuelMass[i] <= _fuelMass0[i] * HeldFuel;
+            if (waiting) cap = HeldIntensity; // small, steady, whatever the oxygen: it waits to be put out
             bool gasFed = _gasLine[i] >= 0 && GasFlowing(_gasLine[i]);
 
             float I = _intensity[i];
@@ -435,7 +452,7 @@ namespace Project.Fire
             _intensity[i] = I;
             if (I > Stats.PeakIntensity) Stats.PeakIntensity = I;
 
-            if (!gasFed)
+            if (!gasFed && !waiting)
             {
                 _fuelMass[i] -= fp.burnRate * I * dt;
                 if (_fuelMass[i] <= 0f)
@@ -460,6 +477,8 @@ namespace Project.Fire
                 return;
             }
 
+            if (waiting) return; // no more heat for the room or the furniture around it, no more smoke
+
             float heat = I * fp.heatOutput;
             if (r >= 0)
             {
@@ -476,6 +495,7 @@ namespace Project.Fire
                 int j = _nbrIndex[b + k];
                 var sj = _state[j];
                 if (sj == NodeState.Burning || sj == NodeState.BurntOut) continue;
+                if (_held[i] && !_held[j]) continue; // the exercise's fire does not take the furniture around it
                 float coupling = RoomCoupling(r, _room[j]);
                 _temp[j] += HeatTransfer * heat * _nbrWeight[b + k] * coupling * dt;
             }

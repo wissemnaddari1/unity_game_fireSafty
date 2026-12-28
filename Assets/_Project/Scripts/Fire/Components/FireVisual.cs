@@ -24,6 +24,7 @@ namespace Project.Fire
         [SerializeField] Material smokeMaterialLow;
         [SerializeField] float lightRange = 6f;
         [SerializeField] float lightIntensity = 5f;
+        float _lightScale = 1f;
 
         float _flamesRate, _coreRate, _embersRate, _sparksRate, _smokeRate;
         float _flamesSize, _coreSize, _smokeSize;
@@ -73,6 +74,7 @@ namespace Project.Fire
                 _height = fuel.flameHeight;
                 _radius = fuel.flameRadius;
                 _smokeColor = fuel.smokeColor;
+                _lightScale = fuel.lightScale;
             }
             ApplyShape();
             SetPlaying(true);
@@ -104,7 +106,7 @@ namespace Project.Fire
         public void ApplyImmediate(FuelType fuel, float intensity)
         {
             Capture();
-            if (fuel != null) { _height = fuel.flameHeight; _radius = fuel.flameRadius; _smokeColor = fuel.smokeColor; }
+            if (fuel != null) { _height = fuel.flameHeight; _radius = fuel.flameRadius; _smokeColor = fuel.smokeColor; _lightScale = fuel.lightScale; }
             _current = _target = intensity;
             ApplyShape();
             Apply(intensity, 0.5f);
@@ -176,7 +178,7 @@ namespace Project.Fire
                 // Flame flicker: smooth noise ~5-8 Hz of small amplitude (not a strobe: luminance stays continuous).
                 float n = Mathf.PerlinNoise(_seed, time * 6.5f) * 0.65f + Mathf.PerlinNoise(_seed + 7.3f, time * 13f) * 0.35f;
                 float flicker = 0.78f + 0.3f * n;
-                fireLight.intensity = lightIntensity * I * flicker;
+                fireLight.intensity = lightIntensity * _lightScale * I * flicker;
                 fireLight.range = lightRange * Mathf.Lerp(0.5f, 1f, I);
                 fireLight.color = Mathf.CorrelatedColorTemperatureToRGB(Mathf.Lerp(1700f, 2400f, I));
                 fireLight.enabled = I > 0.01f;

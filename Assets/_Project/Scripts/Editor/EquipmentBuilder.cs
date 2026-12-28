@@ -347,6 +347,13 @@ namespace Project.EditorTools
 
         // ------------------------------------------------------------------ extinguishers
 
+        /// <summary>Shaped Arabic; a long name is broken after its first word (left to wrap, visual-order text puts its lines in the wrong order).</summary>
+        static string TwoLines(string ar)
+        {
+            int cut = ar.Length > 24 ? ar.IndexOf(' ') : -1;
+            return cut < 0 ? ArabicShaper.Shape(ar) : ArabicShaper.Shape(ar.Substring(0, cut)) + "\n" + ArabicShaper.Shape(ar.Substring(cut + 1));
+        }
+
         static GameObject BuildExtinguisher(EquipmentDefinition def, string prefabName, bool co2, JetFx fx)
         {
             var b = CleanBody(co2);
@@ -389,7 +396,7 @@ namespace Project.EditorTools
                     def.agent == ExtinguishingAgent.Foam ? "MOUSSE" : "EAU + ADDITIF";
                 var t1 = TextKit.Label(root.transform, "LabelTitle", agentTitle, new Vector3(0f, H * 0.52f, R * 1.03f), new Vector3(0f, 180f, 0f), 0.022f, new Color(0.1f, 0.1f, 0.1f), R * 1.4f, 0.04f);
                 t1.fontStyle = TMPro.FontStyles.Bold;
-                TextKit.Label(root.transform, "LabelSub", def.displayName + "\n" + ArabicShaper.Shape(def.displayNameAR), new Vector3(0f, H * 0.44f, R * 1.03f), new Vector3(0f, 180f, 0f), 0.011f, new Color(0.15f, 0.15f, 0.15f), R * 1.5f, 0.05f, false);
+                TextKit.Label(root.transform, "LabelSub", def.displayName + "\n" + TwoLines(def.displayNameAR), new Vector3(0f, H * 0.44f, R * 1.03f), new Vector3(0f, 180f, 0f), 0.011f, new Color(0.15f, 0.15f, 0.15f), R * 1.5f, 0.05f, false);
                 TextKit.Label(root.transform, "LabelClasses", string.Join("   ", def.classesLabel.ToCharArray().Select(ch => ch.ToString())), new Vector3(-R * 0.08f, H * 0.29f, R * 1.03f), new Vector3(0f, 180f, 0f), 0.02f, Color.white, R * 1.6f, 0.03f);
 
                 // Gauge (not on CO2).

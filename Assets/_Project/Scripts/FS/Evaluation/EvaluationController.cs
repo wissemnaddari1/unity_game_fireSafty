@@ -13,8 +13,8 @@ namespace Project.FS.Evaluation
 {
     /// <summary>
     /// FS-T3 evaluation: per-step timers, PASS scores, error detection (from the shared decision log),
-    /// performance calculation (ScoreCalculator) and the final report (grade A-F, timeline, errors, fire
-    /// statistics, evacuation) exported to JSON + TXT when the scenario ends. Guided vs Evaluation mode
+    /// performance calculation (ScoreCalculator) and the final report (score, what was done and what was not,
+    /// timeline, errors, fire statistics, evacuation) exported to JSON + TXT when the scenario ends. Guided vs Evaluation mode
     /// comes from GameSession (hints are shown only in Guided mode by the HUD / guidance).
     /// </summary>
     [DefaultExecutionOrder(-10)]
@@ -80,7 +80,7 @@ namespace Project.FS.Evaluation
 
         void OnPhase(ScenarioPhase p)
         {
-            if (p != ScenarioPhase.Completed && p != ScenarioPhase.Failed) return;
+            if (!_runner.Ended) return;
             var b = Compute(out bool evacuated, out bool atAssembly, out int ok, out int total);
             var def = _runner.Current;
             var r = new TrainingReport
@@ -90,7 +90,7 @@ namespace Project.FS.Evaluation
                 mode = GameSession.Mode.ToString(),
                 language = Loc.Current.ToString(),
                 date = DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
-                outcome = p == ScenarioPhase.Completed ? "Completed" : "Failed: " + _runner.FailReason,
+                outcome = p == ScenarioPhase.Completed ? "Completed" : "Stopped: " + _runner.StopReason,
                 durationSeconds = _runner.Elapsed,
                 evacuated = evacuated,
                 atAssembly = atAssembly,

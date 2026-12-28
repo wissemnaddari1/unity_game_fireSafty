@@ -43,6 +43,7 @@ namespace Project.EditorTools
             s_Arabic = Make("Assets/_Project/Art/Fonts/Noto/NotoSansArabic-Bold.ttf", "TMP_NotoArabic_Bold", ar.ToString(), rebuild);
             s_Latin = Make("Assets/_Project/Art/Fonts/Inter/Inter-Medium.ttf", "TMP_Inter_Medium", LatinChars, rebuild);
             s_LatinBold = Make("Assets/_Project/Art/Fonts/Inter/Inter-Bold.ttf", "TMP_Inter_Bold", LatinChars, rebuild);
+            NoPairSpacing(s_Arabic);
             // Fallback chain on every font asset: Noto Sans (wide Latin / symbols coverage), then Noto Sans Arabic.
             s_Noto = Make("Assets/_Project/Art/Fonts/Noto/NotoSans-Bold.ttf", "TMP_NotoSans_Bold", LatinChars, rebuild);
             foreach (var fa in new[] { s_Latin, s_LatinBold, s_Noto, s_Arabic })
@@ -55,6 +56,31 @@ namespace Project.EditorTools
             }
             ConfigureTmpSettings();
             AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>
+        /// The Arabic font's pair spacing is meant for right-to-left layout. Our Arabic is shaped into visual order and laid
+        /// out left to right, so it pushed letters (ra, mostly) on top of their neighbour: off for that font.
+        /// </summary>
+        static bool NoPairSpacing(TMP_FontAsset arabic)
+        {
+            if (arabic == null) return false;
+            var pairs = arabic.fontFeatureTable.glyphPairAdjustmentRecords;
+            if (!arabic.getFontFeatures && pairs.Count == 0) return false;
+            arabic.getFontFeatures = false;
+            pairs.Clear();
+            arabic.ReadFontAssetDefinition();
+            EditorUtility.SetDirty(arabic);
+            return true;
+        }
+
+        /// <summary>Applies <see cref="NoPairSpacing"/> to the saved Arabic font asset.</summary>
+        public static bool FixArabicSpacing()
+        {
+            var arabic = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(ResourcesDir + "/TMP_NotoArabic_Bold.asset");
+            if (!NoPairSpacing(arabic)) return false;
+            AssetDatabase.SaveAssetIfDirty(arabic);
+            return true;
         }
 
         static TMP_FontAsset Make(string fontPath, string name, string chars, bool rebuild)

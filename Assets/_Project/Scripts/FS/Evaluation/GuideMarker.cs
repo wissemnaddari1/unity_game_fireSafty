@@ -12,6 +12,14 @@ namespace Project.FS.Evaluation
         [SerializeField] float height = 0.55f;
         Transform _target;
         float _top;
+        Light _glow;
+        float _glowFull;
+
+        void Awake()
+        {
+            _glow = GetComponentInChildren<Light>(true);
+            if (_glow != null) _glowFull = _glow.intensity;
+        }
 
         public void Follow(Transform target)
         {
@@ -36,6 +44,10 @@ namespace Project.FS.Evaluation
             {
                 Vector3 d = transform.position - head.position; d.y = 0f;
                 if (d.sqrMagnitude > 0.01f) visual.rotation = Quaternion.LookRotation(d, Vector3.up);
+                // Close by it would cover what it points at: smaller and dimmer.
+                float near = Mathf.Clamp(d.magnitude / 4f, 0.35f, 1f);
+                visual.localScale = Vector3.one * near;
+                if (_glow != null) _glow.intensity = _glowFull * near * near;
             }
         }
     }

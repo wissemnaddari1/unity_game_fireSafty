@@ -58,6 +58,73 @@ namespace Project.FS.Evaluation
             es.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
         }
 
+        static Sprite s_Round;
+
+        /// <summary>White rounded rectangle, 9-sliced (cards, chips, key caps). Tinted by Image.color.</summary>
+        public static Sprite Rounded
+        {
+            get
+            {
+                if (s_Round != null) return s_Round;
+                const int N = 64; const float R = 24f;
+                var tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "UiRounded" };
+                var px = new Color32[N * N];
+                for (int y = 0; y < N; y++)
+                    for (int x = 0; x < N; x++)
+                    {
+                        float dx = Mathf.Max(0f, Mathf.Max(R - (x + 0.5f), x + 0.5f - (N - R)));
+                        float dy = Mathf.Max(0f, Mathf.Max(R - (y + 0.5f), y + 0.5f - (N - R)));
+                        float a = Mathf.Clamp01(R - Mathf.Sqrt(dx * dx + dy * dy) + 0.5f);
+                        px[y * N + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                    }
+                tex.SetPixels32(px);
+                tex.Apply();
+                s_Round = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(R, R, R, R));
+                return s_Round;
+            }
+        }
+
+        static Sprite s_Chevron, s_Arrow;
+
+        /// <summary>White "^" (floor trail), pointing up.</summary>
+        public static Sprite Chevron => s_Chevron != null ? s_Chevron : (s_Chevron = Shape("UiChevron", (x, y) =>
+        {
+            float v = 0.78f - Mathf.Abs(x - 0.5f) * 1.1f - y;              // height under the top edge of the V
+            return Mathf.Min(Mathf.Min(v, 0.26f - v), 0.42f - Mathf.Abs(x - 0.5f));
+        }));
+
+        /// <summary>White direction arrow, pointing up.</summary>
+        public static Sprite Arrow => s_Arrow != null ? s_Arrow : (s_Arrow = Shape("UiArrow", (x, y) =>
+        {
+            float ax = Mathf.Abs(x - 0.5f);
+            float tip = Mathf.Min((0.97f - y) * 0.85f - ax, y - 0.48f);      // head
+            float stem = Mathf.Min(Mathf.Min(0.13f - ax, y - 0.04f), 0.5f - y);
+            return Mathf.Max(tip, stem);
+        }));
+
+        /// <summary>Sprite of the points where <paramref name="inside"/> is positive (0..1 square), soft edge.</summary>
+        static Sprite Shape(string name, System.Func<float, float, float> inside)
+        {
+            const int N = 64;
+            var tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = name };
+            var px = new Color32[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                    px[y * N + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(inside((x + 0.5f) / N, (y + 0.5f) / N) * N * 0.7f + 0.5f) * 255f));
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), N, 0, SpriteMeshType.FullRect);
+        }
+
+        /// <summary>Gives a box rounded corners of about <paramref name="radius"/> px.</summary>
+        public static Image Round(Image img, float radius = 18f)
+        {
+            img.sprite = Rounded;
+            img.type = Image.Type.Sliced;
+            img.pixelsPerUnitMultiplier = 24f / Mathf.Max(1f, radius);
+            return img;
+        }
+
         public static RectTransform Rect(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
         {
             var go = new GameObject(name, typeof(RectTransform));

@@ -24,6 +24,9 @@ namespace Project.FS.XR
         [SerializeField] AudioSource audioSource;
         [SerializeField] AudioClip unfoldClip;
         [SerializeField] AudioClip smotherClip;
+        [Header("Grab area (local): in its wall case the hand can take it anywhere on the case, not only by the tabs")]
+        [SerializeField] Vector3 caseGrabCenter = new Vector3(0f, 0.12f, -0.025f);
+        [SerializeField] Vector3 caseGrabSize = new Vector3(0.34f, 0.46f, 0.15f);
 
         readonly Collider[] _overlap = new Collider[16];
         Vector3[] _verts;
@@ -33,6 +36,8 @@ namespace Project.FS.XR
         IBlanketTarget _person;
         float _time;
         float _drapeTop = 0.15f;
+        BoxCollider _pack;
+        Vector3 _packCenter, _packSize;
 
         public bool IsDeployed => _state != State.Folded;
         public bool IsSmothering => _smotherNode >= 0 || _person != null;
@@ -41,6 +46,8 @@ namespace Project.FS.XR
         {
             base.Awake();
             BuildMesh();
+            _pack = GetComponent<BoxCollider>();
+            if (_pack != null) { _packCenter = _pack.center; _packSize = _pack.size; }
             SetState(State.Folded);
         }
 
@@ -80,6 +87,12 @@ namespace Project.FS.XR
             _state = s;
             if (foldedVisual != null) foldedVisual.SetActive(s == State.Folded);
             if (clothRenderer != null) clothRenderer.enabled = s != State.Folded;
+            if (_pack != null)
+            {
+                bool inCase = s == State.Folded;
+                _pack.center = inCase ? caseGrabCenter : _packCenter;
+                _pack.size = inCase ? caseGrabSize : _packSize;
+            }
         }
 
         // ---------------------------------------------------------------- interaction

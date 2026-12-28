@@ -29,7 +29,7 @@ namespace Project.FS.Scenario
             sb.Append("Headcount ").Append(EvacuationRegistry.CountAtAssembly()).Append(" / ").Append(EvacuationRegistry.Total)
               .Append("  (waiting ").Append(EvacuationRegistry.CountInState(NpcState.Waiting))
               .Append(", frozen ").Append(EvacuationRegistry.CountInState(NpcState.Frozen)).Append(")\n");
-            if (r.Phase == ScenarioPhase.Failed) sb.Append("<color=#f55>FAILED: ").Append(r.FailReason).Append("</color>\n");
+            if (r.Phase == ScenarioPhase.Stopped) sb.Append("<color=#fb6>STOPPED: ").Append(r.StopReason).Append("</color>\n");
         }
     }
 }

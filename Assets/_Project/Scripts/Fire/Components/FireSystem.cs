@@ -323,6 +323,13 @@ namespace Project.Fire
 
         public void SetGasFlowing(int line, bool flowing) => _sim.SetGasFlowing(line, flowing);
 
+        /// <summary>A fuel object that moved (fallen or carried): its flames, heat and extinguisher targets follow it.</summary>
+        public void FollowFuel(FuelObject fuel)
+        {
+            if (fuel == null || fuel.FirstNode < 0 || _sim == null) return;
+            for (int k = 0; k < fuel.NodeCount; k++) _sim.SetNodePosition(fuel.FirstNode + k, fuel.PointPosition(k));
+        }
+
         /// <summary>Starts a fire on a fuel object (scenario scripting / demo).</summary>
         public void IgniteFuel(FuelObject fuel, float intensity = 0.3f)
         {

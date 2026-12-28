@@ -30,7 +30,7 @@ namespace Project.FS.Evaluation
     /// <summary>
     /// FS-T3 performance calculation (pure C#, unit tested). Weights: procedure 30 %, safety 30 %,
     /// technique 15 %, evacuation 15 %, time 10 %. Each Critical decision costs 25 safety points, each
-    /// Error 12, each Warning 4 (floored at 0). Grade A ≥ 90, B ≥ 80, C ≥ 70, D ≥ 60, E ≥ 50, else F;
+    /// Error 12, each Warning 4 (floored at 0). The total is capped by the share of the mandatory steps done. Grade A ≥ 90, B ≥ 80, C ≥ 70, D ≥ 60, E ≥ 50, else F;
     /// any Critical caps the grade at D (a dangerous action cannot be "good").
     /// </summary>
     public static class ScoreCalculator
@@ -57,7 +57,11 @@ namespace Project.FS.Evaluation
             { "ORDER_ALARM_FIRST", DecisionSeverity.Warning },
             { "HAZARD_TOO_CLOSE", DecisionSeverity.Warning },
             { "HAZARD_SMOKE", DecisionSeverity.Warning },
-            { "SCENARIO_FAILED", DecisionSeverity.Critical },
+            // Not safety mistakes: the time is already in the time category, the rest is listed as "not done".
+            { "STEP_TOO_SLOW", DecisionSeverity.Info },
+            { "HEADCOUNT_REPORTED", DecisionSeverity.Info },
+            { "FIRE_ALREADY_OUT", DecisionSeverity.Info },
+            { "NPC_AT_LIFT", DecisionSeverity.Info }, // a colleague's mistake, not the player's
         };
 
         /// <summary>Effective severity of a decision for scoring (null = not scored).</summary>
@@ -117,6 +121,8 @@ namespace Project.FS.Evaluation
             else b.Evacuation = 100f;
             b.Time = timeMax > 0f ? Clamp(timeOk / timeMax * 100f) : 50f;
             b.Total = (float)Math.Round(b.Procedure * WProcedure + b.Safety * WSafety + b.Technique * WTechnique + b.Evacuation * WEvacuation + b.Time * WTime, 1);
+            // Never more than the share of the exercise that was done: doing nothing, safely, is not 37 out of 100.
+            if (max > 0f) b.Total = Math.Min(b.Total, (float)Math.Round(Clamp(got / max * 100f), 1));
             b.Grade = Grade(b.Total, b.Criticals);
             return b;
         }

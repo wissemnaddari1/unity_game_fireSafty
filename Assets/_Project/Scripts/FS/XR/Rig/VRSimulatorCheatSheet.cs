@@ -10,14 +10,14 @@ using UnityEngine.UI;
 namespace Project.FS.XR
 {
     /// <summary>
-    /// In-game cheat sheet for the simulator (Game view, top left; F12 shows / hides it), written from the simulator's
+    /// In-game cheat sheet for the simulator (Game view, top left; hidden until F12), written from the simulator's
     /// own input actions at runtime (their display strings follow the keyboard layout: AZERTY shows Z Q S D), plus the
     /// game's VR controls and one-hand assists.
     /// </summary>
     public sealed class VRSimulatorCheatSheet : MonoBehaviour
     {
         public static VRSimulatorCheatSheet Instance { get; private set; }
-        public static bool Shown { get; set; } = true;
+        public static bool Shown { get; set; }
 
         readonly Dictionary<string, string> _keys = new Dictionary<string, string>();
         Canvas _canvas;
@@ -27,13 +27,24 @@ namespace Project.FS.XR
         public IReadOnlyDictionary<string, string> Bindings => _keys;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { Instance = null; Shown = true; }
+        static void ResetStatics() { Instance = null; Shown = false; }
 
         void Awake() => Instance = this;
         void OnDestroy() { if (Instance == this) Instance = null; }
 
+        /// <summary>The simulator's own strip in the same corner (R / L, Trig, Grip...): not wanted on the picture.</summary>
+        const string InputStrip = "SelectedInputFeedbackPanel";
+        bool _stripHidden;
+
+        void HideInputStrip()
+        {
+            foreach (var t in GetComponentsInChildren<Transform>(true))
+                if (t.name == InputStrip) { t.gameObject.SetActive(false); _stripHidden = true; }
+        }
+
         void Start()
         {
+            HideInputStrip();
             Collect();
             CollectEnabled();
             Build();
@@ -94,6 +105,7 @@ namespace Project.FS.XR
             var sb = new StringBuilder(900);
             sb.Append("<b>SIMULATEUR VR</b>  <color=#8FA3B8>(F12 masquer)</color>\n");
             sb.Append("<color=#5BC8F0>Corps</color>  déplacer ").Append(K("X Translate", "A/D")).Append(" · ").Append(K("Z Translate", "S/W"))
+              .Append("   courir ").Append(K("Run", "Maj"))
               .Append("   monter/descendre ").Append(K("Y Translate", "Q/E")).Append(" (limité)\n");
             sb.Append("regarder : ").Append(K("Toggle Mouse", "clic droit")).Append(" + souris   réinitialiser ").Append(K("Reset", "R")).Append('\n');
             sb.Append("<color=#5BC8F0>Mains</color>  gauche ").Append(K("Select Left Hand", "T")).Append("   droite ").Append(K("Select Right Hand", "Y"))
@@ -108,7 +120,10 @@ namespace Project.FS.XR
             sb.Append("<color=#7CE38B>Active : ").Append(sel);
             if (hands != null) sb.Append("   tient : G ").Append(hands.GripLatched(Handedness.Left) ? "oui" : "non").Append(" · D ").Append(hands.GripLatched(Handedness.Right) ? "oui" : "non");
             sb.Append("   aide une main (").Append(K("One Hand Assist", "U")).Append(") ").Append(VRAssist.OneHand ? "ON" : "OFF").Append("</color>\n");
-            sb.Append("<color=#F0B43C>Jeu (une main)</color>\n");
+            sb.Append("<color=#F0B43C>Le plus simple : aucune main choisie</color>\n");
+            sb.Append("• regarder l'objet + ").Append(K("Grip Latch", "G")).Append(" = prendre, appuyer, ouvrir (point sur l'objet visé)\n");
+            sb.Append("• extincteur en main : ").Append(K("A/X Button", "1")).Append(" = goupille, regarder le feu + ").Append(K("Trigger Hold", "F")).Append(" maintenu = projeter\n");
+            sb.Append("<color=#F0B43C>Avec une main choisie</color>\n");
             sb.Append("• viser + gâchette = cliquer (boutons, déclencheur, porte)\n");
             sb.Append("• collègue : viser + gâchette ou B/Y → menu, touches 1 / 2 / 3\n");
             sb.Append("• extincteur : grip pour saisir, autre main sur l'anneau ou A/X = goupille, gâchette = levier\n");
@@ -134,7 +149,7 @@ namespace Project.FS.XR
             var r = (RectTransform)box.transform;
             r.anchorMin = r.anchorMax = r.pivot = new Vector2(0f, 1f);
             r.anchoredPosition = new Vector2(16f, -16f);
-            r.sizeDelta = new Vector2(780f, 400f);
+            r.sizeDelta = new Vector2(780f, 470f);
             var img = box.AddComponent<Image>();
             img.color = new Color(0.03f, 0.05f, 0.08f, 0.8f);
             img.raycastTarget = false;
@@ -151,7 +166,15 @@ namespace Project.FS.XR
             _text.raycastTarget = false;
             _text.color = Color.white;
             _text.text = Compose();
+            FitBox();
             _canvas.enabled = Shown;
+        }
+
+        /// <summary>The dark box is as tall as its text (long lines wrap, key names differ per keyboard).</summary>
+        void FitBox()
+        {
+            var box = (RectTransform)_text.transform.parent;
+            box.sizeDelta = new Vector2(box.sizeDelta.x, _text.preferredHeight + 20f);
         }
 
         float _retry;
@@ -165,7 +188,9 @@ namespace Project.FS.XR
                 _retry = 0.5f;
                 if (!_keys.ContainsKey("Select Left Hand") || !_keys.ContainsKey("Cycle Devices")) { Collect(); CollectEnabled(); }
                 _text.text = Compose();
+                FitBox();
             }
+            if (!_stripHidden) HideInputStrip();
             if (KeyInput.Down(Key.F12)) Shown = !Shown;
             if (_canvas != null && _canvas.enabled != Shown) _canvas.enabled = Shown;
         }

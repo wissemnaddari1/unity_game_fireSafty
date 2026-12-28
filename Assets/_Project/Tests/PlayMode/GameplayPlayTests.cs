@@ -21,7 +21,7 @@ namespace Project.Tests
     /// b) correct play with the real water extinguisher (grab, pin, aim at the base, squeeze, sweep) puts the
     ///    class A fire out and completes every step in order;
     /// c) a later step done early completes nothing;  d) a timeout never advances a step;
-    /// e) heat hurts (0.5 m), not at 5 m, and standing in the fire kills: death screen, Retry restores the level;
+    /// e) heat hurts (0.5 m), not at 5 m, and standing in the fire never ends the run (a training: nobody dies); the report lists done / not done, Retry restores the level;
     /// f) an extinguished fire deals no damage.
     /// </summary>
     public class GameplayPlayTests
@@ -237,18 +237,18 @@ namespace Project.Tests
             var ap = AssemblyPoint.Instance;
             PlayerModeController.Instance.Warp(ap.transform.position + new Vector3(0f, 0f, 2.5f), 180f);
             Time.timeScale = 3f;
-            yield return Until(() => r.Phase == ScenarioPhase.Completed || r.Phase == ScenarioPhase.Failed, 200f);
+            yield return Until(() => r.Ended, 200f);
             Time.timeScale = 1f;
-            Assert.AreEqual(ScenarioPhase.Completed, r.Phase, "not completed: " + r.FailReason + " step " + r.CurrentStep);
+            Assert.AreEqual(ScenarioPhase.Completed, r.Phase, "not completed: " + r.StopReason + " step " + r.CurrentStep);
             for (int i = 0; i < r.StepCount; i++) Assert.IsTrue(r.IsDone(i), "step " + i + " not done");
             for (int i = 1; i < r.StepCount; i++) Assert.GreaterOrEqual(r.DoneAt(i), r.DoneAt(i - 1), "steps out of order");
             Assert.IsFalse(Logged("ORDER_VIOLATION"), "correct play must not log order errors");
         }
 
-        // ------------------------------------------------------------------ e) heat, death, retry
+        // ------------------------------------------------------------------ e) heat, no death, report, retry
 
         [UnityTest, Timeout(240000)]
-        public IEnumerator Heat_HurtsNearTheFire_KillsInTheFlames_RetryRestoresTheLevel()
+        public IEnumerator Heat_HurtsNearTheFire_NeverKills_ReportListsDoneAndNotDone_RetryRestoresTheLevel()
         {
             yield return Load(TrainingMode.Evaluation);
             var r = ScenarioRunner.Instance;
@@ -270,23 +270,38 @@ namespace Project.Tests
             Assert.Greater(hud.VignetteAlpha, 0.02f, "damage vignette not shown");
             yield return ScenarioPlayTests.Shot("Damage_Vignette");
             Assert.IsTrue(Logged("HEAT_DAMAGE"));
-            // In the flames: dead within seconds.
-            PlayerModeController.Instance.Warp(bin, 270f);
-            yield return Until(() => hp.IsDead, 20f);
-            Assert.IsTrue(hp.IsDead, "standing in the fire must kill (health " + hp.Health + ")");
-            Assert.AreEqual(DeathCause.Flames, hp.Cause);
-            yield return Until(() => r.Phase == ScenarioPhase.Failed, 2f);
-            Assert.AreEqual(ScenarioPhase.Failed, r.Phase);
-            StringAssert.Contains("flames", r.FailReason);
-            yield return new WaitForSecondsRealtime(2.2f);
-            Assert.IsTrue(hud.DeathScreenVisible, "death screen not shown");
-            Assert.IsNotNull(EvaluationController.Instance.LastReport, "death must produce a report");
-            Assert.AreEqual("F", EvaluationController.Instance.LastReport.grade, "death counts as a failure");
-            yield return ScenarioPlayTests.Shot("Death_Screen");
+            // In the flames for a long time: health stops at its floor, the run goes on, nothing covers the screen.
+            for (float t = 0f; t < 15f; t += Time.deltaTime)
+            {
+                PlayerModeController.Instance.Warp(bin, 270f);
+                yield return null;
+            }
+            Assert.Greater(hp.HeatDamage, 50f, "standing in the fire must be recorded");
+            Assert.AreEqual(PlayerHealth.Floor, hp.Health, 0.01f, "health must stop at its floor");
+            Assert.AreEqual(ScenarioPhase.Running, r.Phase, "the exercise must go on");
+            Assert.IsNull(EvaluationController.Instance.LastReport, "no report before the end");
+            // Clear of the fire: burns heal, the red edges go.
+            PlayerModeController.Instance.Warp(bin + new Vector3(6f, 0f, 0f), 270f);
+            yield return new WaitForSeconds(PlayerHealth.HealDelay + 4f);
+            Assert.Greater(hp.Health, PlayerHealth.Floor + 5f, "health does not come back away from the fire");
+            Assert.Less(hud.VignetteAlpha, 0.05f, "the red vignette stays");
+            // The player asks for the score: a report with what was done and what was not, no failure.
+            r.Stop("test");
+            yield return null; yield return null;
+            Assert.AreEqual(ScenarioPhase.Stopped, r.Phase);
+            var rep = EvaluationController.Instance.LastReport;
+            Assert.IsNotNull(rep, "no report");
+            TrainingReportView.Split(rep, r.Current, out var did, out var didNot);
+            Assert.AreEqual(DoneCount(r), did.Count);
+            Assert.AreEqual(r.StepCount - DoneCount(r), didNot.Count, "every step not done must be listed");
+            Assert.IsTrue(TrainingReportView.Tips(rep).Count > 0, "standing in the fire must give an advice");
+            foreach (var t in Object.FindObjectsByType<TMPro.TextMeshProUGUI>())
+                StringAssert.DoesNotMatch("(?i)failed|game over|perdu|échec|gagné", t.text);
+            yield return ScenarioPlayTests.Shot("F1_Report_Stopped");
             // Retry: clean level.
             Button retry = null;
-            foreach (var b in Object.FindObjectsByType<Button>()) if (b.name == "Retry" && b.transform.parent.name == "DeathPanel") retry = b;
-            Assert.IsNotNull(retry, "no Retry button on the death screen");
+            foreach (var b in Object.FindObjectsByType<Button>()) if (b.name == "Retry" && b.transform.parent.name == "Report") retry = b;
+            Assert.IsNotNull(retry, "no Retry button on the report");
             retry.onClick.Invoke();
             yield return null;
             yield return null;
@@ -296,9 +311,8 @@ namespace Project.Tests
             Assert.Less(r2.Elapsed, 2f, "timers not reset");
             Assert.AreEqual(0, DoneCount(r2));
             Assert.AreEqual(100f, PlayerHealth.Instance.Health, 0.01f, "health not reset");
-            Assert.IsFalse(PlayerHealth.Instance.IsDead);
             Assert.AreEqual(0, FireSystem.Instance.Sim.BurningCount, "fire not reset");
-            Assert.IsFalse(Logged("PLAYER_DEAD"), "log not reset");
+            Assert.IsFalse(Logged("HEAT_DAMAGE"), "log not reset");
         }
 
         // ------------------------------------------------------------------ f) extinguished fire is harmless

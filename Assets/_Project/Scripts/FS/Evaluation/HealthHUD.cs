@@ -1,34 +1,26 @@
 using Project.Core;
 using Project.Fire;
-using Project.FS.Scenario;
 using Project.FS.XR;
 using TMPro;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace Project.FS.Evaluation
 {
     /// <summary>
-    /// Health feedback and death (added by TrainingHUD): health bar (heat + smoke), red vignette, heartbeat and
-    /// haptic pulses proportional to the damage being taken, "Trop près du feu !" warning, slower movement at
-    /// low health, and at 0 health a fade to black with the "Vous êtes mort" screen: cause, what went wrong,
-    /// Retry (reloads the level: fire, steps, health and timers reset) and Menu. Nothing here moves the camera.
-    /// In VR the canvas is head-locked (camera space) so the fade and the screen are visible in the headset.
+    /// Health feedback (added by TrainingHUD): health bar (heat + smoke), red vignette, heartbeat and haptic pulses
+    /// proportional to the heat being taken, and the "Trop près du feu ! Reculez" warning. A training: nobody dies and
+    /// nothing slows the player down or lingers once they have stepped back. Nothing here moves the camera.
     /// </summary>
     public sealed class HealthHUD : MonoBehaviour
     {
         Canvas _canvas;
-        Image _vignette, _fill, _black;
-        TextMeshProUGUI _label, _warn, _deathText;
-        RectTransform _warnBox, _deathPanel;
+        Image _vignette, _fill;
+        TextMeshProUGUI _label, _warn;
+        RectTransform _warnBox;
         AudioSource _heart, _burn;
-        DesktopPlayerController _desktop;
-        float _vignetteAlpha, _pulse, _nextHaptic, _deathAt = -1f;
-        bool _deathShown;
-        DeathCause _cause;
+        float _vignetteAlpha, _nextHaptic;
 
-        public bool DeathScreenVisible => _deathShown;
         public float VignetteAlpha => _vignetteAlpha;
 
         void Start()
@@ -57,23 +49,8 @@ namespace Project.FS.Evaluation
             _warn = UiKit.Text(_warnBox, "Text", 28f, TextAlignmentOptions.Center, Color.white, true);
             _warn.enableAutoSizing = true; _warn.fontSizeMin = 16f; _warn.fontSizeMax = 28f;
             _warnBox.gameObject.SetActive(false);
-            // Death: black fade, then the panel.
-            _black = UiKit.Box(root, "DeathFade", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0f));
-            _black.raycastTarget = false;
-            _deathPanel = UiKit.Rect(root, "DeathPanel", new Vector2(0.14f, 0.12f), new Vector2(0.86f, 0.88f), Vector2.zero, Vector2.zero);
-            _deathText = UiKit.Text(UiKit.Rect(_deathPanel, "Body", new Vector2(0f, 0.2f), Vector2.one, Vector2.zero, Vector2.zero), "Text", 30f, TextAlignmentOptions.Center, Color.white);
-            _deathText.enableAutoSizing = true; _deathText.fontSizeMin = 16f; _deathText.fontSizeMax = 30f;
-            UiKit.Button(_deathPanel, "Retry", UiKit.Pick("Recommencer", "Retry", "إعادة"), new Vector2(0.12f, 0.02f), new Vector2(0.45f, 0.14f), Retry, UiKit.Good);
-            UiKit.Button(_deathPanel, "Menu", UiKit.Pick("Menu", "Menu", "القائمة"), new Vector2(0.55f, 0.02f), new Vector2(0.88f, 0.14f), () =>
-            {
-                Time.timeScale = 1f;
-                if (Application.CanStreamedLevelBeLoaded("MainMenu")) SceneManager.LoadScene("MainMenu");
-            }, UiKit.PanelLight);
-            _deathPanel.gameObject.SetActive(false);
-
             _heart = Source(HeartbeatClip());
             _burn = Source(SizzleClip());
-            _desktop = FindAnyObjectByType<DesktopPlayerController>();
         }
 
         AudioSource Source(AudioClip clip)
@@ -83,15 +60,6 @@ namespace Project.FS.Evaluation
             return s;
         }
 
-        /// <summary>Restart the level from step 1: the scene is reloaded, so fire, steps, health and timers are new.</summary>
-        public void Retry()
-        {
-            var r = ScenarioRunner.Instance;
-            if (r != null && r.Current != null) GameSession.PendingScenario = r.Current.id;
-            Time.timeScale = 1f;
-            SceneManager.LoadScene(SceneManager.GetActiveScene().name);
-        }
-
         void Update()
         {
             var hp = PlayerHealth.Instance;
@@ -99,23 +67,25 @@ namespace Project.FS.Evaluation
             float dt = Time.unscaledDeltaTime;
             float h = hp.Health01;
             _fill.fillAmount = h;
+            var runner = Project.FS.Scenario.ScenarioRunner.Instance;
+            bool playing = runner == null || !runner.Ended; // not over the final report
+            var bar = _fill.transform.parent.gameObject;
+            if (bar.activeSelf != playing) bar.SetActive(playing);
             _fill.color = h > 0.6f ? UiKit.Good : h > 0.3f ? UiKit.Warn : UiKit.Bad;
             _label.text = UiKit.Pick("Santé", "Health", "الصحة") + " " + Mathf.RoundToInt(hp.Health) + "%";
 
-            // Damage feedback: proportional to the heat being taken, plus a slow pulse at low health.
+            // Damage feedback: proportional to the heat being taken, gone as soon as the player steps back.
             float hit = Mathf.Clamp01(hp.HeatRate / 30f);
-            float low = hp.IsDead ? 0f : Mathf.Clamp01((0.35f - h) / 0.35f);
-            _pulse += dt * Mathf.Lerp(1.1f, 2.4f, Mathf.Max(hit, low)) * Mathf.PI * 2f;
-            float target = Mathf.Clamp01(hit * 0.85f + low * (0.35f + 0.15f * Mathf.Sin(_pulse)));
+            float target = hit * 0.7f;
             _vignetteAlpha = Mathf.Lerp(_vignetteAlpha, target, 1f - Mathf.Exp(-8f * dt));
             var vc = _vignette.color; vc.a = _vignetteAlpha; _vignette.color = vc;
 
-            bool hot = hp.HeatRate > 0f && !hp.IsDead;
+            bool hot = hp.HeatRate > 0f;
             if (_warnBox.gameObject.activeSelf != hot) _warnBox.gameObject.SetActive(hot);
             if (hot) _warn.text = UiKit.Pick("Trop près du feu ! Reculez", "Too close to the fire! Back away", "قريب جدا من النار! تراجع");
 
-            Volume(_heart, hp.IsDead ? 0f : Mathf.Max(hit, low) * 0.8f, dt);
-            Volume(_burn, hp.IsDead ? 0f : hit * 0.6f, dt);
+            Volume(_heart, hit * 0.7f, dt);
+            Volume(_burn, hit * 0.6f, dt);
             if (hot && Time.unscaledTime >= _nextHaptic)
             {
                 _nextHaptic = Time.unscaledTime + Mathf.Lerp(0.6f, 0.2f, hit);
@@ -123,17 +93,6 @@ namespace Project.FS.Evaluation
                 DesktopInteractor.Active?.SendHaptic(amp, 0.1f);
                 Pulse(UnityEngine.XR.XRNode.LeftHand, amp);
                 Pulse(UnityEngine.XR.XRNode.RightHand, amp);
-            }
-            // Low health: slower on your feet.
-            if (_desktop != null) _desktop.SpeedMultiplier = hp.IsDead ? 0f : h < 0.3f ? 0.65f : 1f;
-
-            if (hp.IsDead && _deathAt < 0f) { _deathAt = Time.unscaledTime; _cause = hp.Cause; }
-            if (_deathAt >= 0f)
-            {
-                // Fade to black over 1.5 s (no camera motion), then the screen.
-                float k = Mathf.Clamp01((Time.unscaledTime - _deathAt) / 1.5f);
-                _black.color = new Color(0f, 0f, 0f, k);
-                if (k >= 1f && !_deathShown) ShowDeath();
             }
         }
 
@@ -149,33 +108,6 @@ namespace Project.FS.Evaluation
         {
             var dev = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
             if (dev.isValid) dev.SendHapticImpulse(0, Mathf.Clamp01(amplitude), 0.1f);
-        }
-
-        void ShowDeath()
-        {
-            _deathShown = true;
-            _black.raycastTarget = true;
-            _deathPanel.gameObject.SetActive(true);
-            bool flames = _cause == DeathCause.Flames;
-            string title = UiKit.Pick("VOUS ÊTES MORT", "YOU DIED", "لقد مت");
-            string cause = flames
-                ? UiKit.Pick("Cause : brûlures (flammes / chaleur)", "Cause: burns (flames / heat)", "السبب: حروق (لهب / حرارة)")
-                : UiKit.Pick("Cause : intoxication par les fumées", "Cause: smoke inhalation", "السبب: استنشاق الدخان");
-            string lesson = flames
-                ? UiKit.Pick("Attaquez le feu depuis le côté de la sortie, restez à 2-3 m, ne tournez jamais le dos à la sortie.\nSi le feu grandit ou si l'extincteur est vide : sortez et fermez la porte.",
-                             "Approach from the exit side, keep 2-3 m away, never turn your back on the exit.\nIf the fire grows or the extinguisher is empty: get out and close the door.",
-                             "اقترب من جهة المخرج، ابق على بعد مترين إلى ثلاثة، لا تدر ظهرك للمخرج.\nإذا كبر الحريق: اخرج وأغلق الباب.")
-                : UiKit.Pick("La fumée tue avant les flammes : baissez-vous sous la couche de fumée, fermez les portes derrière vous et sortez sans attendre.",
-                             "Smoke kills before the flames: stay low under the smoke layer, close doors behind you and get out without delay.",
-                             "الدخان يقتل قبل اللهب: ابق منخفضا تحت الدخان، أغلق الأبواب خلفك واخرج فورا.");
-            var rep = EvaluationController.Instance != null ? EvaluationController.Instance.LastReport : null;
-            string score = rep != null ? "\n\n<size=70%>" + UiKit.Pick("Résultat : échec", "Result: failed", "النتيجة: فشل") + "  –  " + rep.grade + "  " + rep.total.ToString("0") + " / 100</size>" : "";
-            _deathText.text = "<size=170%><b><color=#ff5a4a>" + title + "</color></b></size>\n\n<b>" + cause + "</b>\n\n<size=85%>" + lesson + "</size>" + score;
-            UiKit.Dir(_deathText, TextAlignmentOptions.Center);
-            UiKit.EnsureEventSystem();
-            foreach (var di in FindObjectsByType<DesktopInput>()) di.GameplayEnabled = false;
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
         }
 
         // ------------------------------------------------------------------ generated media

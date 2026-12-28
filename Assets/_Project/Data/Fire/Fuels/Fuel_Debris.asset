@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dd90d57979dfaab438d169595ce6a133, type: 3}
+  m_Name: Fuel_Debris
+  m_EditorClassIdentifier: Project.Fire::Project.Fire.FuelType
+  displayName: Burning debris
+  displayNameFR: "D\xE9bris enflamm\xE9s"
+  displayNameAR: "\u062D\u0637\u0627\u0645 \u0645\u0634\u062A\u0639\u0644"
+  parameters:
+    fireClass: 0
+    ignitionTemp: 400
+    growthRate: 0
+    burnRate: 0.05
+    heatOutput: 0.02
+    smokeYield: 0.02
+    sootYield: 0.02
+    spreadRadius: 0.05
+    smotherable: 1
+  smokeColor: {r: 0.33, g: 0.32, b: 0.3, a: 1}
+  flameTint: {r: 1, g: 1, b: 1, a: 1}
+  flameHeight: 0.5
+  flameRadius: 0.12
+  lightScale: 0.35
+  heatToPeople: 0

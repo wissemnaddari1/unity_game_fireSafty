@@ -208,13 +208,13 @@ namespace Project.Tests
                 if (a.Personality == NpcPersonality.Guideable || a.Personality == NpcPersonality.Freezer) a.Instruct(null, false);
             var ap = AssemblyPoint.Instance;
             PlayerModeController.Instance.Warp(ap.transform.position + new Vector3(0f, 0f, 2.5f), 180f);
-            yield return Until(() => r.Phase == ScenarioPhase.Completed || r.Phase == ScenarioPhase.Failed, 150f);
+            yield return Until(() => r.Ended, 150f);
             Time.timeScale = 1f;
             var who = new System.Text.StringBuilder();
             foreach (var a in EvacuationRegistry.All)
                 who.Append(" | ").Append(a.name).Append(' ').Append(a.State).Append(a.IsOutside ? " outside " : " inside ").Append(a.transform.position.ToString("F1"))
                    .Append(a.Seating != null && a.Seating.IsSeated ? " seated" : a.Seating != null && a.Seating.Busy ? " standing-up" : "");
-            Assert.AreEqual(ScenarioPhase.Completed, r.Phase, "F1 not completed: " + r.FailReason + " step " + r.CurrentStep + who);
+            Assert.AreEqual(ScenarioPhase.Completed, r.Phase, "F1 not completed: " + r.StopReason + " step " + r.CurrentStep + who);
             yield return new WaitForSeconds(0.5f);
             var ev = EvaluationController.Instance;
             Assert.IsNotNull(ev.LastReport, "no report");
@@ -274,9 +274,27 @@ namespace Project.Tests
             Look(Ambulance.Instance.transform.position + new Vector3(-7f, 0f, 3f), Ambulance.Instance.transform.position);
             yield return new WaitForSeconds(1.5f);
             yield return Shot("FA_Ambulance");
+            // On its wheels: the lowest point of the model against the ground under it.
+            var amb = Ambulance.Instance.transform;
+            float low = float.MaxValue, ground = float.MinValue;
+            foreach (var mr in amb.GetComponentsInChildren<MeshRenderer>())
+            {
+                if (mr.GetComponent<TMPro.TMP_Text>() != null) continue;
+                low = Mathf.Min(low, mr.bounds.min.y);
+                Debug.Log("[AMB] " + mr.name + " " + mr.bounds.min.ToString("F2") + " " + mr.bounds.max.ToString("F2"));
+            }
+            foreach (var hit in Physics.RaycastAll(amb.position + Vector3.up * 6f, Vector3.down, 12f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                Debug.Log("[AMB] under it " + hit.collider.name + " " + hit.point.y.ToString("F3"));
+                if (!hit.collider.transform.IsChildOf(amb)) ground = Mathf.Max(ground, hit.point.y);
+            }
+            Look(amb.position + new Vector3(0f, 0f, 9f), amb.position);
+            yield return new WaitForSeconds(0.3f);
+            yield return Shot("FA_Ambulance_Side");
+            Assert.AreEqual(ground, low, 0.06f, "the ambulance does not stand on the ground");
             Ambulance.Instance.HandOver(4, mehdi.Summary() + " | " + ines.Summary());
-            yield return Until(() => r.Phase == ScenarioPhase.Completed || r.Phase == ScenarioPhase.Failed, 10f);
-            Assert.AreEqual(ScenarioPhase.Completed, r.Phase, "FA not completed: " + r.FailReason + " step " + r.CurrentStep);
+            yield return Until(() => r.Ended, 10f);
+            Assert.AreEqual(ScenarioPhase.Completed, r.Phase, "FA not completed: " + r.StopReason + " step " + r.CurrentStep);
             yield return new WaitForSeconds(0.5f);
             Assert.IsNotNull(EvaluationController.Instance.LastReport);
             Assert.AreNotEqual("F", EvaluationController.Instance.LastReport.grade, "a correct first-aid run must not fail");

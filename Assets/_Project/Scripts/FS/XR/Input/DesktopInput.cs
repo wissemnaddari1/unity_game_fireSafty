@@ -28,6 +28,13 @@ namespace Project.FS.XR
         public bool UseReleased => _use.WasReleasedThisFrame();
         public bool SecondaryPressed => _secondary.WasPressedThisFrame();
 
+        /// <summary>Keyboard binding of a control (for the names shown on screen).</summary>
+        public string PathOf(GameControl c)
+        {
+            var a = c == GameControl.Grab ? _grab : c == GameControl.Pin ? _secondary : null;
+            return a != null && a.bindings.Count > 0 ? a.bindings[0].effectivePath : null;
+        }
+
         /// <summary>When false (UI menus open) all gameplay input reads as idle.</summary>
         public bool GameplayEnabled { get; set; } = true;
 

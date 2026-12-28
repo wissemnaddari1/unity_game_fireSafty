@@ -38,6 +38,7 @@ namespace Project.Tests
             if (_kb != null) { InputSystem.QueueStateEvent(_kb, new KeyboardState()); InputSystem.Update(); }
             InputSystem.settings.editorInputBehaviorInPlayMode = _editorInput;
             InputSystem.settings.backgroundBehavior = _background;
+            Time.captureFramerate = 0;
             VRTestRig.Cleanup();
             yield return null;
         }
@@ -130,6 +131,104 @@ namespace Project.Tests
             Assert.IsFalse(KeyInput.KeyboardDrivesSimulator);
             Assert.IsNull(FindSimulator(), "the simulator must not outlive VR");
             Assert.IsTrue(PressPhysical(Key.Digit1), "Desktop keys work again");
+        }
+
+        // ------------------------------------------------------------------ walking speed
+
+        IEnumerator LoadSimulator()
+        {
+            PlayerModeController.Override = StartupPlatform.VRSimulator;
+            GameSession.PendingScenario = "F1";
+            GameSession.Mode = TrainingMode.Guided;
+            GameSession.PendingDemoTask = null;
+            SceneManager.LoadScene("FireBuilding");
+            yield return null;
+            yield return VRTestRig.Wait(1.5f);
+            Assert.IsNotNull(Object.FindAnyObjectByType<VRSimulatorLimits>(), "no simulator");
+            _kb = Keyboard.current ?? InputSystem.AddDevice<Keyboard>();
+        }
+
+        /// <summary>Holds keys, lets the speed settle, then measures the headset's speed through the rig (walls push the rig, not this).</summary>
+        IEnumerator Speed(System.Action<float> done, params Key[] keys)
+        {
+            InputSystem.QueueStateEvent(_kb, new KeyboardState(keys));
+            yield return VRTestRig.Wait(1f);
+            var head = VRTestRig.Head;
+            Vector3 from = head.localPosition;
+            float t = 0f;
+            while (t < 0.5f) { yield return null; t += Time.deltaTime; }
+            Vector3 d = head.localPosition - from; d.y = 0f;
+            done(d.magnitude / t);
+            foreach (var h in VRHand.Both)
+                Assert.Less(h.TrackedVelocity.magnitude, 0.5f, h.name + ": walking counts as an arm movement (an item let go would be thrown)");
+            InputSystem.QueueStateEvent(_kb, new KeyboardState());
+            yield return VRTestRig.Wait(0.8f);
+        }
+
+        /// <summary>Recorded complaint: the player was very slow (1 m/s, no run). Walk and run speeds, diagonal, crouched, and it stops.</summary>
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Walk_And_Run_Speeds()
+        {
+            yield return LoadSimulator();
+            var s = ComfortSettings.Current;
+            float walk = 0f, run = 0f, diagonal = 0f, withHand = 0f, crouched = 0f, still = 0f;
+            yield return Speed(v => walk = v, Key.W);
+            yield return Speed(v => run = v, Key.W, Key.LeftShift);
+            yield return Speed(v => diagonal = v, Key.W, Key.D);
+            yield return Speed(v => still = v);
+            InputSystem.QueueStateEvent(_kb, new KeyboardState(Key.Y)); // right hand selected: the body still walks
+            yield return VRTestRig.Wait(0.1f);
+            yield return Speed(v => withHand = v, Key.W, Key.LeftShift);
+            InputSystem.QueueStateEvent(_kb, new KeyboardState(Key.Y));
+            yield return VRTestRig.Wait(0.1f);
+            InputSystem.QueueStateEvent(_kb, new KeyboardState());
+            yield return VRTestRig.Wait(0.1f);
+            InputSystem.QueueStateEvent(_kb, new KeyboardState(Key.Q));
+            yield return VRTestRig.Until(() => VRTestRig.Body.Stance == Stance.Crouch, 3f);
+            Assert.AreEqual(Stance.Crouch, VRTestRig.Body.Stance);
+            yield return Speed(v => crouched = v, Key.W, Key.LeftShift);
+            Debug.Log($"[SIM] speeds: walk {walk:0.00}, run {run:0.00}, diagonal {diagonal:0.00}, run with a hand selected {withHand:0.00}, crouched + run key {crouched:0.00}, no key {still:0.00} m/s");
+            Assert.That(walk, Is.EqualTo(s.moveSpeed).Within(0.2f), "walk");
+            Assert.That(run, Is.EqualTo(s.RunSpeed).Within(0.3f), "run (left Shift)");
+            Assert.That(diagonal, Is.EqualTo(s.moveSpeed).Within(0.2f), "the diagonal must not be faster");
+            Assert.That(withHand, Is.EqualTo(s.RunSpeed).Within(0.3f), "run with a hand selected");
+            Assert.That(crouched, Is.EqualTo(s.moveSpeed).Within(0.2f), "no running while crouched");
+            Assert.Less(still, 0.01f, "the body moves with no key held");
+        }
+
+        /// <summary>Running straight into a wall at 12 fps (4 m/s would be 33 cm a frame): never through it.</summary>
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Run_IntoAWall_AtALowFrameRate_StaysOnThisSide()
+        {
+            yield return LoadSimulator();
+            var body = VRTestRig.Body;
+            Vector3 eye = body.Head.position, dir = Vector3.zero;
+            RaycastHit wall = default;
+            for (int k = 0; k < 24 && dir == Vector3.zero; k++)
+            {
+                var ray = new Ray(new Vector3(eye.x, body.transform.position.y + 1.2f, eye.z), Quaternion.Euler(0f, k * 15f, 0f) * Vector3.forward);
+                if (!Physics.Raycast(ray, out var hit, 12f, body.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                if (hit.collider.attachedRigidbody != null || hit.collider.bounds.size.y < 2f || Mathf.Abs(hit.normal.y) > 0.01f) continue;
+                if (Physics.Raycast(ray.origin, -hit.normal, out var straight, 12f, body.EnvironmentMask, QueryTriggerInteraction.Ignore)
+                    && straight.collider == hit.collider && straight.distance > 0.5f) { wall = straight; dir = -hit.normal; }
+            }
+            Assert.AreNotEqual(Vector3.zero, dir, "no wall in sight of the spawn");
+            body.WarpHeadTo(new Vector3(eye.x, body.transform.position.y, eye.z), Quaternion.LookRotation(dir).eulerAngles.y);
+            yield return null;
+            Time.captureFramerate = 12;
+            yield return null;
+            InputSystem.QueueStateEvent(_kb, new KeyboardState(Key.W, Key.LeftShift));
+            float t = 0f, nearest = float.MaxValue;
+            while (t < 4f)
+            {
+                yield return null;
+                t += Time.deltaTime;
+                float gap = Vector3.Dot(wall.point - body.Head.position, dir);
+                nearest = Mathf.Min(nearest, gap);
+                Assert.Greater(gap, 0f, "ran through " + wall.collider.name + " after " + t.ToString("0.0") + " s");
+            }
+            Debug.Log($"[SIM] run into {wall.collider.name} from {wall.distance:0.0} m at 12 fps: nearest {nearest:0.00} m from it");
+            Assert.Less(nearest, 0.6f, "the run never reached the wall: nothing was tested");
         }
     }
 }

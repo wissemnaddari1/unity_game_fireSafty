@@ -66,13 +66,15 @@ namespace Project.Tests
             Assert.AreEqual(TurnStyle.Snap, s.turn, "snap turn by default");
             Assert.IsTrue(s.vignette, "tunnelling vignette on by default");
             Assert.LessOrEqual(s.maxFlashHz, 3f, "flashes capped at 3 Hz");
-            float angle = s.snapTurnDegrees;
+            float angle = s.snapTurnDegrees, moveSpeed = s.moveSpeed;
             yield return VRTestRig.Load("F1");
             yield return VRTestRig.Wait(0.5f);
             var origin = VRTestRig.Origin;
             var snap = origin.GetComponentInChildren<SnapTurnProvider>(true);
             Assert.IsNotNull(snap, "no snap turn on the rig");
             Assert.AreEqual(angle, snap.turnAmount, 0.01f);
+            var move = origin.GetComponentInChildren<UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement.ContinuousMoveProvider>(true);
+            Assert.AreEqual(moveSpeed, move.moveSpeed, 0.01f, "the stick does not walk at the comfort speed");
             try
             {
                 var menu = VRWristMenu.Instance;
@@ -93,6 +95,12 @@ namespace Project.Tests
                 yield return null;
                 float expect = angle >= 90f ? 15f : angle + 15f;
                 Assert.AreEqual(expect, snap.turnAmount, 0.01f, "the wrist angle did not reach the snap turn provider");
+                VRPokeButton speed = null;
+                foreach (var b in menu.Buttons) if (b.Label.StartsWith("Vitesse")) speed = b;
+                Assert.IsNotNull(speed, "no walking speed on the comfort page");
+                yield return VRUITests.Poke(VRHand.Right, speed);
+                yield return null;
+                Assert.AreEqual(ComfortSettings.NextMoveSpeed(moveSpeed), move.moveSpeed, 0.01f, "the wrist speed did not reach the stick");
                 foreach (var b in menu.Buttons) if (b.Label.StartsWith("Vignette")) vignette = b;
                 yield return VRUITests.Poke(VRHand.Right, vignette);
                 yield return null;
@@ -120,6 +128,7 @@ namespace Project.Tests
             finally
             {
                 s.snapTurnDegrees = angle;
+                s.moveSpeed = moveSpeed;
                 s.vignette = true;
                 foreach (var a in Object.FindObjectsByType<ComfortApplier>()) a.Apply(s);
             }

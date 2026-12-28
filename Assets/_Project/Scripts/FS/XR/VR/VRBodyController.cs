@@ -318,6 +318,10 @@ namespace Project.FS.XR
         {
             if (c == null || c == _cc || c.isTrigger) return false;
             if (c.transform.IsChildOf(transform)) return false;               // hands, held items, probes
+            // A door is solid, also with its handle in the hand (it used to count as "carried": one walked through the
+            // closed leaf). Swung open by hand, it no longer pushes the body that pulls it.
+            var door = c.GetComponentInParent<FireDoor>();
+            if (door != null) return door.DriverHand == null || door.OpenAmount01 < 0.15f;
             var rb = c.attachedRigidbody;
             if (rb != null && !rb.isKinematic) return false;                 // loose props get pushed by physics instead
             // What the hands carry never shoves the body — nor its parts on their own kinematic bodies (extinguisher

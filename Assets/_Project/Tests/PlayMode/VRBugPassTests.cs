@@ -585,7 +585,11 @@ namespace Project.Tests
                 Assert.IsTrue(sheet.Bindings.ContainsKey(a), "cheat sheet misses the simulator action '" + a + "' (found: " + string.Join(", ", sheet.Bindings.Keys) + ")");
                 StringAssert.Contains(sheet.Bindings[a], sheet.Text, "binding of '" + a + "' not shown");
             }
-            Debug.Log("[CHEATSHEET]\n" + sheet.Text);
+            var tmp = sheet.transform.Find("SimulatorCheatSheet/Box/Text").GetComponent<TMPro.TextMeshProUGUI>();
+            float box = ((RectTransform)tmp.transform.parent).rect.height;
+            Assert.GreaterOrEqual(box, tmp.preferredHeight, "the key help runs out of its box");
+            Assert.Less(box, 1040f, "the key help is taller than the screen");
+            Debug.Log("[CHEATSHEET] box " + box.ToString("F0") + " px\n" + sheet.Text);
         }
     }
 }

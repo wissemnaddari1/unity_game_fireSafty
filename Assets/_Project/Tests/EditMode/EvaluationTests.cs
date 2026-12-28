@@ -75,6 +75,22 @@ namespace Project.Tests
         }
 
         [Test]
+        public void NothingDone_ScoresZero_HalfDone_NeverMoreThanHalf()
+        {
+            var none = Steps(true);
+            for (int i = 0; i < none.Count; i++) { var s = none[i]; s.Done = false; none[i] = s; }
+            Assert.AreEqual(0f, ScoreCalculator.Compute(none, new List<DecisionEntry>(), null, false, false, 0, 8, true).Total);
+            var half = Steps(true);
+            float got = 0f, max = 0f;
+            for (int i = 0; i < half.Count; i++)
+            {
+                var s = half[i]; s.Optional = false; s.Done = i % 2 == 0; half[i] = s;
+                max += s.Points; if (s.Done) got += s.Points;
+            }
+            Assert.LessOrEqual(ScoreCalculator.Compute(half, new List<DecisionEntry>(), new List<int> { 100 }, true, true, 8, 8, true).Total, got / max * 100f + 0.1f);
+        }
+
+        [Test]
         public void Report_TextAndJsonContainResults_AndExport()
         {
             var steps = Steps(true);

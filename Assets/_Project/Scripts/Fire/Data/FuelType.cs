@@ -18,6 +18,10 @@ namespace Project.Fire
         public float flameHeight = 1.0f;
         [Tooltip("Visual flame footprint radius (m).")]
         public float flameRadius = 0.3f;
+        [Tooltip("Strength of the light the flames cast.")]
+        [Range(0f, 1f)] public float lightScale = 1f;
+        [Tooltip("Share of the heat that hurts people nearby (0 = small flames that can be handled).")]
+        [Range(0f, 1f)] public float heatToPeople = 1f;
 
         public FireClass FireClass => parameters.fireClass;
     }

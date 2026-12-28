@@ -1,3 +1,4 @@
+using Project.Core;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation;
@@ -10,7 +11,10 @@ namespace Project.FS.XR
     /// going down at crawl height, so crouching under smoke still works. Runs just before the simulator and scales
     /// its vertical speed for this frame so the step lands exactly on the limit (zero once there); releasing or
     /// reversing responds at once.
-    /// Works with the XR Interaction Simulator and the legacy XR Device Simulator.
+    /// Also sets the simulator's walking speed for the frame (as shipped 0.2 x 5 = 1 m/s, slower than a stroll):
+    /// <see cref="Project.Core.ComfortSettings.moveSpeed"/>, or its run speed while <see cref="VRSimulatorHands.RunHeld"/>
+    /// and standing.
+    /// Works with the XR Interaction Simulator and the legacy XR Device Simulator (height limits only).
     /// </summary>
     [DefaultExecutionOrder((XRInteractionUpdateOrder.k_InteractionSimulator < XRInteractionUpdateOrder.k_DeviceSimulator
         ? XRInteractionUpdateOrder.k_InteractionSimulator : XRInteractionUpdateOrder.k_DeviceSimulator) - 1)]
@@ -19,15 +23,24 @@ namespace Project.FS.XR
         /// <summary>Eye height above the rig floor: crawl (below the 0.45 m crawl eye) to tiptoe.</summary>
         public const float MinEye = 0.35f, MaxEye = 1.9f;
 
+        /// <summary>
+        /// Longest walking step in one frame, shorter than the body's 0.18 m radius: at a low frame rate a run slows down
+        /// instead of jumping through a wall or a door leaf (the simulator moves the headset, nothing sweeps it).
+        /// </summary>
+        public const float MaxStep = 0.15f;
+        const float SpeedResponse = 8f; // walk <-> run blend, 1/s
+
         XRInteractionSimulator _sim;
 #pragma warning disable CS0618 // the legacy simulator is obsolete but still the rig's fallback
         XRDeviceSimulator _legacy;
 #pragma warning restore CS0618
-        float _speed;
+        float _speed, _walk;
 
         /// <summary>Last measured eye height above the rig floor (tests, debug).</summary>
         public float EyeHeight { get; private set; }
         public bool Blocked { get; private set; }
+        /// <summary>Walking speed of this frame at full input (m/s).</summary>
+        public float WalkSpeed { get; private set; }
 
         void Awake()
         {
@@ -44,6 +57,7 @@ namespace Project.FS.XR
             var pmc = PlayerModeController.Instance;
             var body = pmc != null ? pmc.VRBody : null;
             Blocked = false;
+            Walk(body);
             float speed = _speed;
             if (body != null && body.Head != null)
             {
@@ -57,6 +71,19 @@ namespace Project.FS.XR
                 }
             }
             SetSpeed(speed);
+        }
+
+        void Walk(VRBodyController body)
+        {
+            if (_sim == null) return;
+            var s = ComfortSettings.Current;
+            var hands = VRSimulatorHands.Instance;
+            bool run = hands != null && hands.RunHeld && (body == null || StanceRules.CanSprint(body.Stance));
+            float target = run ? s.RunSpeed : s.moveSpeed;
+            float dt = Time.deltaTime;
+            _walk = _walk <= 0f ? target : Mathf.Lerp(_walk, target, 1f - Mathf.Exp(-SpeedResponse * dt));
+            WalkSpeed = dt > 0f ? Mathf.Min(_walk, MaxStep / dt) : _walk;
+            _sim.translateXSpeed = _sim.translateZSpeed = WalkSpeed / Mathf.Max(0.01f, _sim.bodyTranslateMultiplier);
         }
 
         void OnDestroy() => SetSpeed(_speed);

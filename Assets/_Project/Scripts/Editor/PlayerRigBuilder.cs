@@ -308,7 +308,8 @@ namespace Project.EditorTools
             }
 
             int envMask = ~0;
-            foreach (var l in new[] { "Player", "NPC", "Fire", "Smoke", "UI", "Ignore Raycast", "TransparentFX" })
+            // "Fire" stays in: it is the layer of everything that can burn (desks, chairs, shelves), not of the flames.
+            foreach (var l in new[] { "Player", "NPC", "Smoke", "UI", "Ignore Raycast", "TransparentFX" })
             {
                 int li = LayerMask.NameToLayer(l);
                 if (li >= 0) envMask &= ~(1 << li);
@@ -437,7 +438,7 @@ namespace Project.EditorTools
                 mm.enabled = false;
             int playerLayer = ProjectSetup.Layer("Player");
             int block = ~0;
-            foreach (var l in new[] { "Player", "Fire", "Smoke", "UI", "Ignore Raycast", "TransparentFX", "Teleport" })
+            foreach (var l in new[] { "Player", "Smoke", "UI", "Ignore Raycast", "TransparentFX", "Teleport" })
             {
                 int li = LayerMask.NameToLayer(l);
                 if (li >= 0) block &= ~(1 << li);

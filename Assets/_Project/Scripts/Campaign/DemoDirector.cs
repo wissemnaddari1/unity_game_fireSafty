@@ -38,6 +38,7 @@ namespace Project.Campaign
             var box = UiKit.Box(UiKit.SafeRoot(canvas), "Beat", new Vector2(0.25f, 1f), new Vector2(0.75f, 1f), new Vector2(0f, -230f), new Vector2(0f, -140f), new Color(0.35f, 0.2f, 0.02f, 0.85f));
             _text = UiKit.Text(box.transform, "T", 24f, TextAlignmentOptions.Center, Color.white, true);
             foreach (var p in DebugPanel.All) p.Visible = p.TaskCode == task;
+            DebrisSpot.DisarmAll(); // nobody there to clear a passage
             DecisionLog.Shared.Add("DEMO_START", task + " " + _seg.title, DecisionSeverity.Info, "Demo");
         }
 
@@ -76,7 +77,7 @@ namespace Project.Campaign
                     if (At(0, 8f) && AlarmSystem.Instance != null) AlarmSystem.Instance.Trigger(AlarmSource.Scenario, "demo");
                     break;
                 case "FS-T3":
-                    if (At(0, 50f) && ScenarioRunner.Instance != null) ScenarioRunner.Instance.Fail("Demo: end of the 60 s segment (report shown)");
+                    if (At(0, 50f) && ScenarioRunner.Instance != null) ScenarioRunner.Instance.Stop("Demo: end of the 60 s segment (report shown)");
                     break;
                 case "FS-T4":
                     if (At(0, 2f))

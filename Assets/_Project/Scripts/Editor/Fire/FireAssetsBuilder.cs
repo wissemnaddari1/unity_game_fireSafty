@@ -141,6 +141,22 @@ namespace Project.EditorTools
                 P(FireClass.Gas, 450f, 0.5f, 0.01f, 1.0f, 0.1f, 0.05f, 1.5f, false), new Color(0.5f, 0.5f, 0.5f), 0.6f, 0.12f);
             gas.flameTint = new Color(0.6f, 0.75f, 1f);
             EditorUtility.SetDirty(gas);
+            BuildDebrisFuel();
+        }
+
+        /// <summary>
+        /// Fallen debris: small flames that die down in about half a minute, never spread, hardly smoke, and do not
+        /// burn the hands that carry the piece away (it has to be moved by hand).
+        /// </summary>
+        public static FuelType BuildDebrisFuel()
+        {
+            EditorKit.EnsureFolder(FuelDir);
+            var f = MakeFuel("Debris", "Burning debris", "Débris enflammés", "حطام مشتعل",
+                P(FireClass.A, 400f, 0f, 0.05f, 0.02f, 0.02f, 0.02f, 0.05f, true), new Color(0.33f, 0.32f, 0.3f), 0.5f, 0.12f);
+            f.heatToPeople = 0f;
+            f.lightScale = 0.35f; // several of them side by side
+            EditorUtility.SetDirty(f);
+            return f;
         }
 
         static FuelParams P(FireClass c, float ign, float growth, float burn, float heat, float smoke, float soot, float radius, bool smother) =>

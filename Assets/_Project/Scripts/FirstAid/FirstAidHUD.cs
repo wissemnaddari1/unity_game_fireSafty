@@ -75,7 +75,7 @@ namespace Project.FirstAid
         {
             var r = ScenarioRunner.Instance;
             // Hidden once the report is up (it owns the screen).
-            return r != null && r.Current != null && r.Current.id == "FA" && r.Phase != ScenarioPhase.Completed && r.Phase != ScenarioPhase.Failed;
+            return r != null && r.Current != null && r.Current.id == "FA" && !r.Ended;
         }
 
         void Update()

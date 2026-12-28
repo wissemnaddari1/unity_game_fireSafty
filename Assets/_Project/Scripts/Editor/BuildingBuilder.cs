@@ -85,6 +85,7 @@ namespace Project.EditorTools
             Safety();
             Systems(doors);
             Lighting();
+            PropSupport.Settle(s_Root);
             NavMesh();
             Seats();
             Anchors();
@@ -92,6 +93,7 @@ namespace Project.EditorTools
             Directory();
             TrainingSystems();
             FirstAidSystems();
+            ObstacleBuilder.Place(s_Root);
             Player();
             CapturePoints();
             var seatFails = SeatValidator.ValidateChairs(true);
@@ -245,10 +247,8 @@ namespace Project.EditorTools
             RoomKit.Wall(s_Env, name + "_In", a - off, b - off, H, ExtT * 0.5f, _plaster, null, openings);
             // Plinth band outside.
             Vector3 dir = (b - a).normalized;
-            float len = Vector3.Distance(a, b);
             bool alongX = Mathf.Abs(dir.x) > 0.5f;
-            Vector3 c = (a + b) * 0.5f + outward * (ExtT * 0.5f + 0.02f) + Vector3.up * 0.25f;
-            RoomKit.Slab(s_Env, name + "_Plinth", c, alongX ? new Vector3(len + 0.6f, 0.5f, 0.04f) : new Vector3(0.04f, 0.5f, len + 0.6f), _facadeBase, 1f, false);
+            Plinth(s_Env, name, a, b, outward, _facadeBase, openings);
             // Windows: frame + glass + sill in each window opening.
             foreach (var o in openings)
             {
@@ -275,6 +275,60 @@ namespace Project.EditorTools
                         EditorKit.Mat("Bld_Blind", new Color(0.85f, 0.84f, 0.8f), 0.25f), 1f, false, false);
                 }
             }
+        }
+
+        /// <summary>
+        /// Tiled band at the foot of the façade, broken at every doorway: in one piece it stood 50 cm high across the
+        /// entrance and both emergency exits.
+        /// </summary>
+        static void Plinth(Transform parent, string name, Vector3 a, Vector3 b, Vector3 outward, Material mat, RoomKit.Opening[] openings)
+        {
+            Vector3 dir = (b - a).normalized;
+            bool alongX = Mathf.Abs(dir.x) > 0.5f;
+            void Piece(float x0, float x1)
+            {
+                if (x1 - x0 < 0.02f) return;
+                Vector3 c = a + dir * ((x0 + x1) * 0.5f) + outward * (ExtT * 0.5f + 0.02f) + Vector3.up * 0.25f;
+                RoomKit.Slab(parent, name + "_Plinth", c, alongX ? new Vector3(x1 - x0, 0.5f, 0.04f) : new Vector3(0.04f, 0.5f, x1 - x0), mat, 1f, false);
+            }
+            var doors = new List<RoomKit.Opening>();
+            foreach (var o in openings) if (o.bottom <= 0.01f) doors.Add(o);
+            doors.Sort((p, q) => p.start.CompareTo(q.start));
+            float at = -0.3f;
+            foreach (var d in doors) { Piece(at, d.start); at = d.start + d.width; }
+            Piece(at, Vector3.Distance(a, b) + 0.3f);
+        }
+
+        /// <summary>The outside doorways, by wall: name, start and end of the wall, its outward side, the opening.</summary>
+        public static readonly (string wall, Vector3 a, Vector3 b, Vector3 outward, RoomKit.Opening door)[] Doorways =
+        {
+            ("Ext_South", new Vector3(0f, 0f, 0f), new Vector3(W, 0f, 0f), -Vector3.forward, RoomKit.Opening.Door(2f, 2.0f, 2.3f)),
+            ("Ext_North", new Vector3(0f, 0f, D), new Vector3(W, 0f, D), Vector3.forward, RoomKit.Opening.Door(23f, 1.2f, 2.2f)),
+            ("Ext_East", new Vector3(W, 0f, 0f), new Vector3(W, 0f, D), Vector3.right, RoomKit.Opening.Door(7.6f, 1.2f, 2.2f)),
+        };
+
+        /// <summary>Saved building: cuts the façade band where it still runs across a doorway. Returns the walls corrected.</summary>
+        public static int OpenPlinths(Transform building)
+        {
+            var env = building.Find("Architecture");
+            int n = 0;
+            foreach (var (wall, a, b, outward, door) in Doorways)
+            {
+                Vector3 mid = a + (b - a).normalized * (door.start + door.width * 0.5f);
+                Renderer across = null;
+                foreach (Transform t in env)
+                {
+                    if (t.name != wall + "_Plinth") continue;
+                    var r = t.GetComponent<Renderer>();
+                    if (r.bounds.SqrDistance(new Vector3(mid.x, r.bounds.center.y, mid.z)) < 0.1f) across = r;
+                }
+                if (across == null) continue;
+                var mat = across.sharedMaterial;
+                Object.DestroyImmediate(across.gameObject);
+                Plinth(env, wall, a, b, outward, mat, new[] { door });
+                n++;
+            }
+            return n;
         }
 
         // ================================================================== interior partitions
@@ -570,6 +624,7 @@ namespace Project.EditorTools
         {
             var t = TextKit.Label(parent, name, text, pos, euler, size, col, width, size * 2f);
             t.fontStyle = TMPro.FontStyles.Bold;
+            t.overflowMode = TMPro.TextOverflowModes.Overflow; // the Arabic letters are taller than the box: they were cut off
         }
 
         // ================================================================== rooms: furniture
@@ -596,17 +651,17 @@ namespace Project.EditorTools
             K("pottedPlant", new Vector3(7.4f, 0f, 0.6f), 40f, 1.3f);
             K("pottedPlant", new Vector3(0.6f, 0f, 2.6f), 90f, 1.1f);
             K("plantSmall2", new Vector3(6.4f, 0.77f, 2.9f), 0f, 0.3f, false, false, false);
-            K("coatRackStanding", new Vector3(7.5f, 0f, 6.5f), 0f, 1.8f);
+            K("coatRackStanding", new Vector3(4.62f, 0f, 6.6f), 0f, 1.8f);
             K("lampRoundFloor", new Vector3(0.6f, 0f, 5.6f), 0f, 1.6f);
             K("trashcan", new Vector3(6.6f, 0f, 4.4f), 0f, 0.42f);
             K("bookcaseOpenLow", new Vector3(7.5f, 0f, 3.6f), 90f, 0.9f);
             K("books", new Vector3(7.5f, 0.92f, 3.6f), -90f, 0.3f, true, false, false);
-            K("televisionModern", new Vector3(0.25f, 1.5f, 4.4f), -90f, 1.2f, true, false, false);
+            PropSupport.TvShelf(s_Props, K("televisionModern", new Vector3(2.9f, 1.5f, 6.81f), 0f, 1.2f, true, false, false), Vector3.forward, 6.925f);
             // Lift lobby on the west wall (doors + call button).
             Lift(new Vector3(0.16f, 0f, 1.4f), 90f);
-            Painting(new Vector3(4.5f, 1.6f, 6.92f), 180f, new Color(0.2f, 0.45f, 0.6f));
-            Painting(new Vector3(7.92f, 1.6f, 5.6f), -90f, new Color(0.75f, 0.45f, 0.25f));
-            TextKitSign(s_Props, "ReceptionSign", "ACCUEIL • RECEPTION • " + ArabicShaper.Shape("الاستقبال"), new Vector3(5.6f, 2.35f, 6.92f), new Vector3(0f, 0f, 0f), 0.06f, new Color(0.15f, 0.3f, 0.45f), 3f);
+            Painting(new Vector3(7.92f, 1.6f, 5.98f), -90f, new Color(0.2f, 0.45f, 0.6f));
+            Painting(new Vector3(1.4f, 1.6f, 6.92f), 180f, new Color(0.75f, 0.45f, 0.25f));
+            TextKitSign(s_Props, "ReceptionSign", "ACCUEIL • RECEPTION • " + ArabicShaper.Shape("الاستقبال"), new Vector3(6.1f, 2.65f, 6.91f), new Vector3(0f, 0f, 0f), 0.06f, new Color(0.15f, 0.3f, 0.45f), 3f);
         }
 
         static void Lift(Vector3 wallPos, float yaw)
@@ -695,7 +750,7 @@ namespace Project.EditorTools
             // Printer / copier station (multi-part) — an electrical ignition source on the office sockets circuit.
             var printer = new GameObject("Printer");
             printer.transform.SetParent(s_Props, false);
-            printer.transform.position = new Vector3(8.6f, 0f, 1.0f);
+            printer.transform.position = new Vector3(8.6f, 0f, 0.55f); // clear of the first chair in the west aisle
             var grey = EditorKit.Mat("Bld_PrinterGrey", new Color(0.82f, 0.82f, 0.83f), 0.45f, 0f, Color.black);
             printer.AddComponent<MeshFilter>().sharedMesh = ProcMesh.Save(ProcMesh.RoundedBox(new Vector3(0.6f, 1.0f, 0.65f), 0.03f), "M_Copier");
             printer.AddComponent<MeshRenderer>().sharedMaterial = grey;
@@ -718,7 +773,7 @@ namespace Project.EditorTools
             K("trashcan", new Vector3(17.0f, 0f, 5.9f), 0f, 0.42f);
             K("trashcan", new Vector3(18.2f, 0f, 1.1f), 0f, 0.42f);
             Whiteboard(new Vector3(17.2f, 1.5f, 6.92f), 180f);
-            Painting(new Vector3(8.08f, 1.6f, 0.9f), 90f, new Color(0.3f, 0.5f, 0.35f));
+            Painting(new Vector3(8.08f, 1.6f, 0.66f), 90f, new Color(0.3f, 0.5f, 0.35f));
         }
 
         static GameObject s_StoveGo;
@@ -778,7 +833,7 @@ namespace Project.EditorTools
             K("kitchenCoffeeMachine", new Vector3(27.6f, counterTop + 0.01f, 0.4f), 180f, 0.36f, false, false);
             var toaster = K("toaster", new Vector3(28.2f, counterTop + 0.01f, 0.42f), 180f, 0.28f, true, false);
             Burnable(toaster, "Electrical", 1f, rKitchen, 2);
-            K("kitchenBlender", new Vector3(24.6f, counterTop + 0.01f, 0.4f), 180f, 0.33f, false, false);
+            K("kitchenBlender", new Vector3(25.45f, counterTop + 0.01f, 0.4f), 180f, 0.33f, false, false);
             // Break area: two tables with chairs, bar stools at a high counter.
             for (int t = 0; t < 2; t++)
             {
@@ -795,13 +850,14 @@ namespace Project.EditorTools
             K("trashcan", new Vector3(29.4f, 0f, 3.0f), 0f, 0.45f);
             K("trashcan", new Vector3(22.5f, 0f, 6.5f), 0f, 0.45f);
             K("pottedPlant", new Vector3(29.4f, 0f, 6.5f), 0f, 1.2f);
-            K("speakerSmall", new Vector3(29.6f, 2.2f, 4.0f), -90f, 0.2f, false, false, false);
-            Painting(new Vector3(29.82f, 1.6f, 4.4f), -90f, new Color(0.85f, 0.65f, 0.3f));
+            K("speakerSmall", new Vector3(29.8f, 2.2f, 6.4f), -90f, 0.2f, false, false, false);
+            Painting(new Vector3(29.845f, 1.6f, 5.6f), -90f, new Color(0.85f, 0.65f, 0.3f));
         }
 
         static void FurnishMeeting()
         {
             var table = K("tableCross", new Vector3(3.5f, 0f, 12.7f), 90f, 3.0f, true);
+            PropSupport.SetHeight(table, 0.8f);
             Burnable(table, "Wood", 40f, rMeeting);
             for (int s = 0; s < 8; s++)
             {
@@ -809,13 +865,13 @@ namespace Project.EditorTools
                 float xx = s < 4 ? 2.6f : 4.4f;
                 Chair("chairModernCushion", new Vector3(xx, 0f, zz), s < 4 ? -90f : 90f, 0.85f, table);
             }
-            K("televisionModern", new Vector3(3.5f, 1.4f, 15.8f), 0f, 1.4f, true, false, false);
-            Whiteboard(new Vector3(0.18f, 1.5f, 12.7f), 90f, 2.2f);
+            PropSupport.TvShelf(s_Props, K("televisionModern", new Vector3(6.8f, 1.4f, 12.7f), 90f, 1.4f, true, false, false), Vector3.right, 6.925f);
+            Whiteboard(new Vector3(0.18f, 1.5f, 14.75f), 90f, 2.2f);
             K("pottedPlant", new Vector3(6.5f, 0f, 15.4f), 0f, 1.3f);
             K("pottedPlant", new Vector3(0.6f, 0f, 9.9f), 0f, 1.2f);
             K("lampSquareFloor", new Vector3(6.5f, 0f, 10.0f), 0f, 1.6f);
             K("trashcan", new Vector3(6.6f, 0f, 12.0f), 0f, 0.4f);
-            Painting(new Vector3(6.88f, 1.6f, 12.7f), -90f, new Color(0.4f, 0.3f, 0.55f));
+            Painting(new Vector3(5.3f, 1.6f, 9.48f), 0f, new Color(0.4f, 0.3f, 0.55f));
         }
 
         static void FurnishElectrical()
@@ -854,6 +910,7 @@ namespace Project.EditorTools
             }
             var tray = EditorKit.Mat("Bld_CableTray", new Color(0.6f, 0.6f, 0.62f), 0.5f, 0.8f);
             RoomKit.Slab(s_Props, "CableTray", new Vector3(9f, 2.55f, 12.6f), new Vector3(0.3f, 0.06f, 6.0f), tray, 1f, false);
+            PropSupport.CableTrayRods(s_Props);
             RoomKit.Slab(s_Props, "Cables", new Vector3(9f, 2.6f, 12.6f), new Vector3(0.22f, 0.05f, 5.9f), _rubber, 1f, false);
             var smallDesk = K("desk", new Vector3(9.6f, 0f, 15.45f), 0f, 1.2f, true);
             K("laptop", new Vector3(9.4f, 0.75f, 15.45f), -10f, 0.33f, true, false, false);
@@ -1242,7 +1299,7 @@ namespace Project.EditorTools
             EquipmentBuilder.PlaceExtinguisherStation(s_Equip, "EXT_Powder", new Vector3(29.84f, 0f, 8.9f), Quaternion.Euler(0f, -90f, 0f));
             EquipmentBuilder.PlaceExtinguisherStation(s_Equip, "EXT_Water", new Vector3(21.9f, 0f, 5.5f), Quaternion.Euler(0f, -90f, 0f)); // office, near kitchen door
             EquipmentBuilder.PlaceExtinguisherStation(s_Equip, "EXT_CO2", new Vector3(8.1f, 0f, 5.8f), Quaternion.Euler(0f, 90f, 0f));   // office west wall
-            EquipmentBuilder.PlaceExtinguisherStation(s_Equip, "EXT_Water", new Vector3(0.16f, 0f, 3.3f), Quaternion.Euler(0f, 90f, 0f)); // reception
+            EquipmentBuilder.PlaceExtinguisherStation(s_Equip, "EXT_Water", new Vector3(4.4f, 0f, 0.16f), Quaternion.identity); // reception
             // Kitchen: fire blanket next to the cooker, gas valve, hose reel in the corridor.
             WallItem(EquipmentBuilder.Prefab("FireBlanketStation"), new Vector3(22.08f, 0f, 1.2f), 90f);
             WallItem(EquipmentBuilder.Prefab("GasValve"), new Vector3(28.9f, 0f, 0.16f), 0f);
@@ -1261,8 +1318,8 @@ namespace Project.EditorTools
                 var g = (GameObject)PrefabUtility.InstantiatePrefab(gloves, s_Equip);
                 g.transform.position = new Vector3(4.5f, 0.78f, 3.55f);
             }
-            FacilityKit.WallSign(s_Equip, "FirstAidSign", FacilityKit.SignKind.FirstAid, new Vector3(4.2f, 2.0f, 6.92f), Quaternion.Euler(0f, 180f, 0f), 0.22f);
-            FacilityKit.WallSign(s_Equip, "AedSign", FacilityKit.SignKind.AED, new Vector3(6.8f, 2.0f, 6.92f), Quaternion.Euler(0f, 180f, 0f), 0.22f);
+            FacilityKit.WallSign(s_Equip, "FirstAidSign", FacilityKit.SignKind.FirstAid, new Vector3(4.0f, 2.05f, 6.92f), Quaternion.Euler(0f, 180f, 0f), 0.22f);
+            FacilityKit.WallSign(s_Equip, "AedSign", FacilityKit.SignKind.AED, new Vector3(7.6f, 2.0f, 6.92f), Quaternion.Euler(0f, 180f, 0f), 0.22f);
             FacilityKit.WallSign(s_Equip, "CallPointSign", FacilityKit.SignKind.CallPoint, new Vector3(1.6f, 1.75f, 0.16f), Quaternion.identity, 0.15f, false);
 
             // Exit signs: above each final exit and hanging along the corridor pointing to the nearest exit.
@@ -1491,8 +1548,14 @@ namespace Project.EditorTools
             var surface = surfaceGo.AddComponent<NavMeshSurface>();
             surface.collectObjects = CollectObjects.All;
             surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
+            Bake(surface);
+        }
+
+        /// <summary>Walkable floor. Everything that can burn (layer Fire: desks, chairs, shelves) is an obstacle like the rest.</summary>
+        public static void Bake(NavMeshSurface surface)
+        {
             int mask = ~0;
-            foreach (var l in new[] { "Interactable", "NPC", "Player", "Fire", "Smoke", "UI" })
+            foreach (var l in new[] { "Interactable", "NPC", "Player", "Smoke", "UI" })
             {
                 int i = LayerMask.NameToLayer(l);
                 if (i >= 0) mask &= ~(1 << i);
@@ -1743,12 +1806,12 @@ namespace Project.EditorTools
             AddWater(new Vector3(24.5f, 0.9f, 0.5f), 1.8f);
             AddWater(new Vector3(12f, 1f, 9.0f), 2.5f);
             // AED cabinet in reception (under the AED sign).
-            RoomKit.Slab(fa, "AedShelf", new Vector3(6.8f, 1.0f, 6.78f), new Vector3(0.45f, 0.03f, 0.3f), EditorKit.Mat("FA_ShelfGreen", new Color(0.05f, 0.5f, 0.3f), 0.5f), 1f);
+            RoomKit.Slab(fa, "AedShelf", new Vector3(7.6f, 1.0f, 6.78f), new Vector3(0.45f, 0.03f, 0.3f), EditorKit.Mat("FA_ShelfGreen", new Color(0.05f, 0.5f, 0.3f), 0.5f), 1f);
             var aedPf = EquipmentBuilder.Prefab("AED");
             if (aedPf != null)
             {
                 var a = (GameObject)PrefabUtility.InstantiatePrefab(aedPf, fa);
-                a.transform.SetPositionAndRotation(new Vector3(6.8f, 1.02f, 6.78f), Quaternion.Euler(0f, 180f, 0f));
+                a.transform.SetPositionAndRotation(new Vector3(7.6f, 1.02f, 6.78f), Quaternion.Euler(0f, 180f, 0f));
             }
 
             // Ambulance + rescuers.

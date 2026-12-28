@@ -1844,7 +1844,7 @@ MonoBehaviour:
   trackingEvents: {fileID: 3078984259793572271}
   blockMask:
     serializedVersion: 2
-    m_Bits: 4294955481
+    m_Bits: 4294956505
   palmRadius: 0.04
   catchUpDistance: 0.35
   curlSmoothing: 18
@@ -4476,7 +4476,7 @@ MonoBehaviour:
   trackingEvents: {fileID: 2404612424518577388}
   blockMask:
     serializedVersion: 2
-    m_Bits: 4294955481
+    m_Bits: 4294956505
   palmRadius: 0.04
   catchUpDistance: 0.35
   curlSmoothing: 18
@@ -6004,7 +6004,7 @@ MonoBehaviour:
   origin: {fileID: 6833335512336067655}
   environmentMask:
     serializedVersion: 2
-    m_Bits: 4294959577
+    m_Bits: 4294960601
   radius: 0.18
   stepOffset: 0.35
   slopeLimit: 45
@@ -6026,7 +6026,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Project.FS.XR::Project.FS.XR.VRTeleportSurfaces
   teleportRaycastMask:
     serializedVersion: 2
-    m_Bits: 4294959577
+    m_Bits: 4294960601
 --- !u!114 &937436693660973569
 MonoBehaviour:
   m_ObjectHideFlags: 0

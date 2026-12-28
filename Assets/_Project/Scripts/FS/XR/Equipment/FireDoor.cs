@@ -1,6 +1,7 @@
 using Project.Core;
 using Project.Fire;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace Project.FS.XR
 {
@@ -64,6 +65,8 @@ namespace Project.FS.XR
 
         public FireDoorLink Link => link;
         public bool IsOpen => _open;
+        /// <summary>Opened by a colleague walking through (shuts again after a while).</summary>
+        public bool OpenedForPassage => _open && _npcCloseAt > 0f;
         public bool IsFireDoor => link != null && link.isFireDoor;
         public float LastCheckedTemperature { get; private set; } = -1f;
         public bool CheckedRecently => Time.time - _lastCheckTime < 20f;
@@ -80,6 +83,76 @@ namespace Project.FS.XR
             float current = hinge.localEulerAngles.y;
             _open = Mathf.Abs(Mathf.DeltaAngle(current, _closedYaw)) > 10f;
             _targetYaw = _open ? current : _closedYaw;
+            _leaf = GetComponent<BoxCollider>();
+            int npc = LayerMask.NameToLayer("NPC");
+            _npcMask = npc >= 0 ? 1 << npc : 0;
+            if (_leaf != null)
+            {
+                // Wide open, the leaf stands in the room: people walk round it instead of through it.
+                _standing = gameObject.AddComponent<NavMeshObstacle>();
+                _standing.shape = NavMeshObstacleShape.Box;
+                _standing.center = _leaf.center;
+                _standing.size = _leaf.size;
+                _standing.carving = true;
+                _standing.carveOnlyStationary = false;
+                _standing.enabled = false;
+            }
+        }
+
+        BoxCollider _leaf;
+        NavMeshObstacle _standing;
+        int _npcMask;
+        static readonly Collider[] s_People = new Collider[4];
+
+        /// <summary>Farther than this from the leaf, a hand does not hold the handle: it points at the door.</summary>
+        const float HoldReach = 0.3f;
+
+        /// <summary>
+        /// The grip opens / shuts the door instead of swinging it: under the simulator (the grip stays latched and the
+        /// hand cannot swing on its own, so the leaf turned with every step the player took) and from a distance.
+        /// </summary>
+        bool ClickOnly(IInteractor hand)
+        {
+            var pmc = PlayerModeController.Instance;
+            if (pmc != null && pmc.UsingSimulator) return true;
+            Vector3 p = hand.AttachPoint.position;
+            return _leaf != null && (_leaf.ClosestPoint(p) - p).sqrMagnitude > HoldReach * HoldReach;
+        }
+
+        /// <summary>Somebody stands where the leaf would be at this yaw: a closing door waits instead of shutting through them.</summary>
+        bool SomebodyAt(float yaw)
+        {
+            if (_leaf == null) return false;
+            Quaternion turn = Quaternion.AngleAxis(Mathf.DeltaAngle(hinge.localEulerAngles.y, yaw), hinge.up);
+            Vector3 centre = hinge.position + turn * (transform.TransformPoint(_leaf.center) - hinge.position);
+            Quaternion rot = turn * transform.rotation;
+            Vector3 half = Vector3.Scale(_leaf.size, transform.lossyScale) * 0.5f;
+            var body = PlayerLocator.Body;
+            if (body != null)
+            {
+                // Nearly shut, somebody leaning on the outside of the door must not keep it ajar.
+                float r = Mathf.Abs(Mathf.DeltaAngle(yaw, _closedYaw)) > 8f ? 0.22f : 0.17f;
+                Vector3 l = Quaternion.Inverse(rot) * (body.position - centre);
+                if (Mathf.Abs(l.x) < half.x + r && Mathf.Abs(l.z) < half.z + r && Mathf.Abs(l.y) < half.y + 1f) return true;
+            }
+            return _npcMask != 0 && Physics.OverlapBoxNonAlloc(centre, half, s_People, rot, _npcMask, QueryTriggerInteraction.Collide) > 0;
+        }
+
+        /// <summary>The way from a to b leads through this doorway (not just past it).</summary>
+        public bool LeadsThrough(Vector3 a, Vector3 b)
+        {
+            if (_leaf == null || hinge == null) return false;
+            Vector3 along = Quaternion.AngleAxis(Mathf.DeltaAngle(hinge.localEulerAngles.y, _closedYaw), hinge.up) * (transform.TransformPoint(_leaf.center) - hinge.position);
+            along.y = 0f;
+            float half = along.magnitude;
+            if (half < 0.05f || Mathf.Abs(a.y - hinge.position.y) > 2f) return false;
+            along /= half;
+            var n = new Vector3(-along.z, 0f, along.x);
+            Vector3 p = a - hinge.position, q = b - hinge.position;
+            float dp = Vector3.Dot(p, n), dq = Vector3.Dot(q, n);
+            if (dp * dq > 0f || Mathf.Approximately(dp, dq)) return false;
+            float x = Vector3.Dot(Vector3.Lerp(p, q, dp / (dp - dq)), along);
+            return x > -0.1f && x < half * 2f + 0.1f;
         }
 
         void OnEnable()
@@ -115,6 +188,12 @@ namespace Project.FS.XR
             // VR grip on the handle: the hand swings the leaf (a quick grip / B-Y press without moving = open / close).
             if (interactor != null && interactor.Kind == InteractorKind.XRController && interactor.AttachPoint != null && hinge != null)
             {
+                if (ClickOnly(interactor))
+                {
+                    if (_open) Close(interactor, true); else Open(interactor, true);
+                    if (VRSimulatorHands.Instance != null) VRSimulatorHands.Instance.SetGrip(interactor.Hand, false); // done: the next G is a new click
+                    return;
+                }
                 _driver = interactor;
                 _driveStart = Time.time;
                 _driveMoved = false;
@@ -132,7 +211,8 @@ namespace Project.FS.XR
             bool click = !_driveMoved && Time.time - _driveStart < 0.35f;
             _driver = null;
             if (click) { if (_open) Close(interactor, true); else Open(interactor, true); return; }
-            _targetYaw = hinge.localEulerAngles.y; // stays where the hand left it; the fire-door closer takes over
+            // Stays where the hand left it (the fire-door closer takes over); hardly opened, it falls shut again.
+            _targetYaw = _open ? hinge.localEulerAngles.y : _closedYaw;
             _openedAt = Time.time;
         }
 
@@ -205,6 +285,7 @@ namespace Project.FS.XR
         public void OpenFor(float seconds)
         {
             Open(null, false);
+            _openedAt = Time.time;
             _npcCloseAt = Time.time + seconds;
         }
 
@@ -225,9 +306,12 @@ namespace Project.FS.XR
         void Update()
         {
             float dt = Time.deltaTime;
-            // Desktop look / hover check; VR checks with the back of the hand (VRDoorHands), never by pointing a ray.
+            // Desktop look / hover check; VR checks with the back of the hand (VRDoorHands), never by pointing a ray. The
+            // simulator with no hand selected has no hand to bring there: standing close and looking at the door.
+            var sim = VRSimulatorHands.Instance;
+            bool looked = sim != null && sim.LookItem == this && sim.LookDistance < 1.6f;
             if (IsHovered && !_checkedThisHover && _hoverStart >= 0f && Time.time - _hoverStart > 0.8f &&
-                (HoverInteractor == null || HoverInteractor.Kind != InteractorKind.XRController)) Check(HoverInteractor);
+                (HoverInteractor == null || HoverInteractor.Kind != InteractorKind.XRController || looked)) Check(HoverInteractor);
             if (_driver != null) { if (_driver.AttachPoint == null) _driver = null; else DriveByHand(); }
 
             // Fire-door closer / NPC passage.
@@ -241,12 +325,19 @@ namespace Project.FS.XR
             float current = hinge.localEulerAngles.y;
             float speed = _open ? openSpeed : (IsFireDoor ? closerSpeed : openSpeed);
             float next = Mathf.MoveTowardsAngle(current, _targetYaw, speed * dt);
+            if (!_open && _driver == null && !Mathf.Approximately(next, current) && SomebodyAt(next)) next = current;
             if (!Mathf.Approximately(next, current))
             {
                 var e = hinge.localEulerAngles;
                 hinge.localEulerAngles = new Vector3(e.x, next, e.z);
                 if (!_open && Mathf.Abs(Mathf.DeltaAngle(next, _closedYaw)) < 0.5f && audioSource != null && closeClip != null)
                     audioSource.PlayOneShot(closeClip);
+            }
+
+            if (_standing != null)
+            {
+                bool stands = _open && _driver == null && Mathf.Approximately(next, current) && OpenAmount01 > 0.9f;
+                if (_standing.enabled != stands) _standing.enabled = stands;
             }
 
             if (handle != null)

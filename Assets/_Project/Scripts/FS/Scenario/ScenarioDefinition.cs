@@ -16,7 +16,7 @@ namespace Project.FS.Scenario
         AllFiresOut,
         DoorChecked,          // target = door name or "" (any)
         DoorKeptClosed,       // target = door: still closed when the step is evaluated
-        ColleaguesInstructed, // intParam = how many NPCs the player instructed
+        ColleaguesInstructed, // at least intParam instructed, and nobody left waiting for a word
         PlayerOutside,
         PlayerAtAssembly,
         HeadcountComplete,    // every NPC (not victims) at the assembly point
@@ -76,6 +76,7 @@ namespace Project.FS.Scenario
         [Header("Evacuation validation")]
         public bool requireEvacuation = true;
         public bool requireHeadcount = true;
+        [Tooltip("Reference duration (s) of a good run, for the author. Nothing ends when it is over: the training has no time limit.")]
         public float timeLimit = 480f;
         [Tooltip("Fire classes that make water/foam a critical error in this scenario (scoring).")]
         public FireClass[] criticalClasses = Array.Empty<FireClass>();

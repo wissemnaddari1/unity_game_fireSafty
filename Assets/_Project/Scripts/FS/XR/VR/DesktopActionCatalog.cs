@@ -28,7 +28,7 @@ namespace Project.FS.XR
             new Entry { desktop = "<Keyboard>/leftArrow", action = "Move", vr = "Left stick", handler = "Project.FS.XR.VRBodyController" },
             new Entry { desktop = "<Keyboard>/rightArrow", action = "Move", vr = "Left stick", handler = "Project.FS.XR.VRBodyController" },
             new Entry { desktop = "<Mouse>/delta", action = "Look", vr = "Head tracking + right stick snap / smooth turn", handler = "Project.FS.XR.VRBodyController" },
-            new Entry { desktop = "<Keyboard>/leftShift", action = "Sprint", vr = "Smooth move speed follows stick deflection; teleport covers distance at once", handler = "UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement.ContinuousMoveProvider" },
+            new Entry { desktop = "<Keyboard>/leftShift", action = "Sprint", vr = "Smooth move speed follows stick deflection, its maximum is on the wrist menu › Confort › Vitesse; teleport covers distance at once", handler = "UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement.ContinuousMoveProvider" },
             new Entry { desktop = "<Keyboard>/c", action = "Crouch", vr = "Crouch physically; left stick click (seated)", handler = "Project.FS.XR.VRBodyController" },
             new Entry { desktop = "<Keyboard>/x", action = "Crawl", vr = "Kneel / crawl physically; right stick click (seated)", handler = "Project.FS.XR.VRBodyController" },
             new Entry { desktop = "<Keyboard>/v", action = "First / third person", vr = "-", handler = "Project.FS.XR.VRBodyController",

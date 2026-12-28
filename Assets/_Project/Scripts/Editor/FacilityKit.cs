@@ -307,7 +307,7 @@ namespace Project.EditorTools
                 EditorKit.Part("IconPipe", PrimitiveType.Cube, root.transform, new Vector3(-0.058f, 0.872f, 0.0605f), new Vector3(0.022f, 0.004f, 0.001f), ink);
                 EditorKit.Part("IconLever", PrimitiveType.Cube, root.transform, new Vector3(-0.058f, 0.872f, 0.0607f), new Vector3(0.004f, 0.014f, 0.001f), Red);
                 var col = root.AddComponent<BoxCollider>();
-                col.center = new Vector3(0f, 1.03f, 0.07f); col.size = new Vector3(0.12f, 0.16f, 0.08f);
+                col.center = new Vector3(0f, 1.02f, 0.07f); col.size = new Vector3(0.26f, 0.22f, 0.08f); // covers the lever along and across the pipe
                 var src = root.AddComponent<AudioSource>(); src.playOnAwake = false; src.spatialBlend = 1f;
                 src.clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/Imported/Kenney/ImpactSounds/Audio/impactMetal_medium_000.ogg");
                 var gv = root.AddComponent<GasValve>();

@@ -17,8 +17,8 @@ namespace Project.FS.Evaluation
     /// FS-T3 instructions UI + visual/audio cues, and the FS-T4 VR UI (wrist panel with objectives and
     /// evacuation map). Desktop: screen overlay. VR: wrist canvas on the left controller + head-locked
     /// subtitle strip. Guided mode shows the instruction, highlights the target (outline + floating marker)
-    /// and points to the nearest exit; Evaluation mode shows only the objective title and timers.
-    /// Report screen at the end (grade, categories, errors, export path, retry / next).
+    /// (the guide card, <see cref="GuideCard"/>, and its floor trail); Evaluation mode shows only the objective title and timers.
+    /// Report screen at the end (score, what was done, what was not, advice: TrainingReportView).
     /// </summary>
     public sealed class TrainingHUD : MonoBehaviour
     {
@@ -35,6 +35,8 @@ namespace Project.FS.Evaluation
         RectTransform _briefPanel, _reportPanel, _mapRoot, _playerDot, _tooltipPanel;
         AudioSource _audio;
         GuideMarker _marker;
+        GuideCard _guide;
+        Transform _guideTarget;
         float _toastUntil;
         int _shownStep = -2;
         InteractableBehaviour _highlighted;
@@ -57,13 +59,26 @@ namespace Project.FS.Evaluation
             Loc.Add("HUD_MENU", "Menu", "Menu", "القائمة");
             Loc.Add("HUD_REPORT", "RAPPORT", "REPORT", "التقرير");
             Loc.Add("HUD_EXPORTED", "Rapport exporté (JSON + TXT) :", "Report exported (JSON + TXT):", "تم تصدير التقرير:");
-            Loc.Add("HUD_KEYS", "E saisir/appuyer   Clic utiliser   Q goupille/2e action   C accroupi   X ramper   V caméra",
-                "E grab/press   Click use   Q pin/2nd action   C crouch   X crawl   V camera", "E إمساك   نقر استعمال   Q المسمار   C انحناء   X زحف   V الكاميرا");
             Loc.Add("HUD_EXIT_ARROW", "Sortie la plus proche", "Nearest exit", "أقرب مخرج");
+            Loc.Add("HUD_BLOCKED", "Passage bloqué : dégager les débris à la main", "Way blocked: clear the debris by hand", "الممر مسدود: أزح الحطام بيديك");
+            Loc.Add("HUD_BLOCKED_HOW", "Attraper chaque morceau, l'écarter du passage et le lâcher. S'il brûle : un jet court d'extincteur d'abord si possible. Vos collègues attendent de passer.",
+                "Grab each piece, carry it out of the way and let go. If it burns: a short extinguisher burst first if you can. Your colleagues are waiting to get through.",
+                "أمسك كل قطعة وأبعدها عن الممر ثم اتركها. إن كانت تحترق فأطفئها أولا إن أمكن. زملاؤك ينتظرون المرور.");
+            Loc.Add("HUD_BLOCKED_LEFT", "Morceaux restants", "Pieces left", "القطع المتبقية");
+            Loc.Add("HUD_BLOCKED_FELL", "Attention, le plafond tombe !", "Look out, the ceiling is coming down!", "انتبه، السقف ينهار!");
+            Loc.Add("HUD_BLOCKED_DONE", "Passage dégagé, tout le monde peut passer", "Way cleared, everybody can get through", "الممر مفتوح، يمكن للجميع المرور");
             Loc.Add("HUD_DISCLAIMER", "Simulation de formation – ne vaut pas certificat.", "Training simulation – not a certificate.", "محاكاة تدريبية – ليست شهادة.");
         }
 
         void Awake() => RegisterStrings();
+
+        /// <summary>Wrist menu (VR): end the exercise when the player wants and see the score.</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]
+        static void RegisterWristPage() => VRWristMenu.AddPage("training", "Exercice", () => new List<VRWristMenu.Item>
+        {
+            new VRWristMenu.Item { label = "Terminer et voir le score", action = () => { if (ScenarioRunner.Instance != null) ScenarioRunner.Instance.Stop("asked for the score"); } },
+            new VRWristMenu.Item { label = "Recommencer", action = () => SceneManager.LoadScene(SceneManager.GetActiveScene().name) },
+        });
 
         void Start()
         {
@@ -75,6 +90,9 @@ namespace Project.FS.Evaluation
             BuildScreen();
             BuildWrist();
             if (markerPrefab != null) { _marker = Instantiate(markerPrefab); _marker.gameObject.SetActive(false); }
+            _guide = gameObject.AddComponent<GuideCard>();
+            _guide.Init(this, _runner);
+            EquipmentEvents.Raised += OnEquipment;
             if (_runner != null)
             {
                 _runner.StepCompleted += OnStep;
@@ -83,14 +101,19 @@ namespace Project.FS.Evaluation
                 IndexNames();
             }
             if (AlarmSystem.Instance != null) AlarmSystem.Instance.Raised += OnAlarm;
+            DebrisSpot.Fell += OnDebrisFell;
+            DebrisSpot.Cleared += OnDebrisCleared;
             if (EvaluationController.Instance != null) EvaluationController.Instance.ReportReady += ShowReport;
             Loc.Changed += _ => _shownStep = -2;
         }
 
         void OnDestroy()
         {
+            EquipmentEvents.Raised -= OnEquipment;
             if (_runner != null) { _runner.StepCompleted -= OnStep; _runner.Violation -= OnViolation; }
             if (AlarmSystem.Instance != null) AlarmSystem.Instance.Raised -= OnAlarm;
+            DebrisSpot.Fell -= OnDebrisFell;
+            DebrisSpot.Cleared -= OnDebrisCleared;
             if (EvaluationController.Instance != null) EvaluationController.Instance.ReportReady -= ShowReport;
         }
 
@@ -152,15 +175,23 @@ namespace Project.FS.Evaluation
             _toast.enableAutoSizing = true; _toast.fontSizeMin = 15f; _toast.fontSizeMax = 26f; // wraps, never cut
             _toastBg.gameObject.SetActive(false);
             // Key hints (bottom-left).
-            var keys = UiKit.Rect(root, "Keys", new Vector2(0f, 0f), new Vector2(0.5f, 0f), new Vector2(24f, 8f), new Vector2(0f, 40f));
+            var keys = UiKit.Rect(root, "Keys", new Vector2(0f, 0f), new Vector2(0.8f, 0f), new Vector2(24f, 8f), new Vector2(0f, 40f));
             var kt = UiKit.Text(keys, "Text", 16f, TextAlignmentOptions.BottomLeft, new Color(1f, 1f, 1f, 0.7f));
-            kt.text = Loc.T("HUD_KEYS") + "    F1-F9 debug";
+            string sep = "     ";
+            kt.text = ControlNames.For(GameControl.Move) + "  " + UiKit.Pick("marcher", "walk", "المشي") + sep + ControlNames.For(GameControl.Grab) + "  " + UiKit.Pick("prendre / appuyer", "take / press", "أخذ / ضغط") + sep +
+                      ControlNames.For(GameControl.Use) + "  " + UiKit.Pick("utiliser", "use", "استعمال") + sep + ControlNames.For(GameControl.Pin) + "  " + UiKit.Pick("goupille / 2e action", "pin / 2nd action", "المسمار / إجراء ثان") + sep +
+                      ControlNames.Key("c") + "  " + UiKit.Pick("s'accroupir", "crouch", "انحناء") + sep + ControlNames.Key("x") + "  " + UiKit.Pick("ramper", "crawl", "زحف");
             // Briefing card.
             _briefPanel = UiKit.Box(root, "Briefing", new Vector2(0.2f, 0.25f), new Vector2(0.8f, 0.75f), Vector2.zero, Vector2.zero, UiKit.Panel).rectTransform;
+            UiKit.Round(_briefPanel.GetComponent<Image>(), 26f).color = new Color(0.045f, 0.07f, 0.105f, 1f);
+            UiKit.Round(UiKit.Box(_briefPanel, "Accent", Vector2.zero, Vector2.up, new Vector2(16f, 30f), new Vector2(23f, -30f), UiKit.Accent), 3f);
             _brief = UiKit.Text(_briefPanel, "Text", 28f, TextAlignmentOptions.TopLeft, Color.white);
+            _brief.rectTransform.offsetMin = new Vector2(52f, 30f); _brief.rectTransform.offsetMax = new Vector2(-40f, -34f);
+            _brief.enableAutoSizing = true; _brief.fontSizeMin = 18f; _brief.fontSizeMax = 28f;
+            foreach (var box in new Component[] { tim, hb, _tooltipPanel, _toastBg }) UiKit.Round(box.GetComponent<Image>(), 14f);
             _briefPanel.gameObject.SetActive(false);
             // Report panel (built when shown).
-            _reportPanel = UiKit.Box(root, "Report", new Vector2(0.12f, 0.08f), new Vector2(0.88f, 0.92f), Vector2.zero, Vector2.zero, new Color(0.03f, 0.05f, 0.08f, 0.94f)).rectTransform;
+            _reportPanel = UiKit.Box(root, "Report", new Vector2(0.12f, 0.08f), new Vector2(0.88f, 0.92f), Vector2.zero, Vector2.zero, new Color(0.03f, 0.05f, 0.08f, 1f)).rectTransform;
             _reportPanel.gameObject.SetActive(false);
             // Mini evacuation map (bottom-right, desktop) — same widget as on the wrist.
             _mapRoot = UiKit.Box(root, "Map", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-320f, 130f), new Vector2(0f, 310f), UiKit.Panel).rectTransform;
@@ -239,10 +270,64 @@ namespace Project.FS.Evaluation
 
         void OnViolation(string code, string msg, DecisionSeverity sev)
         {
-            if (_audio != null && warningClip != null) _audio.PlayOneShot(warningClip);
+            if (_audio != null && warningClip != null && code != "STEP_TOO_SLOW") _audio.PlayOneShot(warningClip);
             // Evaluation mode: no coaching, but safety-critical warnings still show (comfort/safety).
             if (GameSession.Mode == TrainingMode.Evaluation && sev < DecisionSeverity.Critical) return;
-            Toast("! " + msg, sev >= DecisionSeverity.Error ? UiKit.Bad : UiKit.Warn, 4f);
+            if (_guide != null) _guide.Explain();
+            if (code == "STEP_TOO_SLOW") return; // no pressure: the guide card opens up again and helps instead
+            Toast("! " + (SafetyTips.For(code) ?? msg), sev >= DecisionSeverity.Error ? UiKit.Bad : UiKit.Warn, 4f);
+        }
+
+        /// <summary>
+        /// The extinguisher says why nothing comes out: pin still in, empty, wrong type. In both modes: it is about how
+        /// the thing works, not about what to do.
+        /// </summary>
+        void OnEquipment(string code, string item, Vector3 at)
+        {
+            if (code == EquipCodes.SqueezePinIn)
+                Toast(UiKit.Pick("Goupille encore en place : retirez-la avec", "The pin is still in: pull it with", "المسمار ما زال في مكانه: اسحبه بـ") + " [" + ControlNames.For(GameControl.Pin) + "]", UiKit.Warn, 4f);
+            else if (code == EquipCodes.Empty || code == EquipCodes.WrongAgent || code == EquipCodes.BlanketIneffective)
+                Toast("! " + SafetyTips.For(code), UiKit.Warn, 5f);
+        }
+
+        void OnDebrisFell(DebrisSpot s)
+        {
+            if (_audio != null && warningClip != null) _audio.PlayOneShot(warningClip);
+            Toast("! " + Loc.T("HUD_BLOCKED_FELL"), UiKit.Bad, 4f);
+        }
+
+        void OnDebrisCleared(DebrisSpot s)
+        {
+            if (_audio != null && stepDoneClip != null) _audio.PlayOneShot(stepDoneClip);
+            Toast("✓ " + Loc.T("HUD_BLOCKED_DONE"), UiKit.Good, 4f);
+        }
+
+        DebrisSpot _shownSpot;
+        int _shownLeft = -1;
+
+        /// <summary>
+        /// Fallen debris close to the player takes over the objective panel (both modes: it is the situation, not
+        /// coaching; how to clear it is Guided only) until it is cleared or left behind. True while it does.
+        /// </summary>
+        bool ShowBlockedPassage(bool guided)
+        {
+            var body = PlayerLocator.Body;
+            var spot = body != null && _runner.Phase == ScenarioPhase.Running ? DebrisSpot.NearestBlocking(body.position, 7f) : null;
+            if (spot == null)
+            {
+                if (_shownSpot == null && _shownLeft < 0) return false;
+                _shownSpot = null; _shownLeft = -1;
+                _shownStep = -2; // back to the objective of the step
+                return false;
+            }
+            if (spot == _shownSpot && spot.Remaining == _shownLeft) return true;
+            _shownSpot = spot; _shownLeft = spot.Remaining;
+            _objTitle.text = "<size=60%><color=#fa5>" + Loc.T("HUD_BLOCKED_LEFT") + "  " + spot.Remaining + "/" + spot.Pieces.Count + "</color></size>\n" + Loc.T("HUD_BLOCKED");
+            _objText.text = guided ? Loc.T("HUD_BLOCKED_HOW") : "";
+            _subtitle.text = Loc.T(guided ? "HUD_BLOCKED_HOW" : "HUD_BLOCKED");
+            UiKit.Dir(_objTitle, TextAlignmentOptions.TopLeft);
+            UiKit.Dir(_objText, TextAlignmentOptions.BottomLeft);
+            return true;
         }
 
         void OnAlarm(AlarmSource s)
@@ -253,6 +338,7 @@ namespace Project.FS.Evaluation
         void Toast(string text, Color c, float seconds)
         {
             if (_toastBg == null || (_reportPanel != null && _reportPanel.gameObject.activeSelf)) return;
+            if (_guide != null && _guide.Flash(text, c, seconds)) return;
             _toastBg.gameObject.SetActive(true);
             _toastBg.color = new Color(c.r * 0.6f, c.g * 0.6f, c.b * 0.6f, 0.92f);
             _toast.text = text;
@@ -292,7 +378,7 @@ namespace Project.FS.Evaluation
                 string tip = LocalTip(f);
                 if (!string.IsNullOrEmpty(tip)) _sb.Append('\n').Append("<size=80%>").Append(tip).Append("</size>");
             }
-            if (f is ISecondaryAction sa && !string.IsNullOrEmpty(sa.SecondaryLabel)) _sb.Append("\n<size=75%>[Q] ").Append(sa.SecondaryLabel).Append("</size>");
+            if (f is ISecondaryAction sa && !string.IsNullOrEmpty(sa.SecondaryLabel)) _sb.Append("\n<size=75%>[").Append(ControlNames.For(GameControl.Pin)).Append("] ").Append(LocalAction(sa.SecondaryLabel)).Append("</size>");
             _tooltip.text = _sb.ToString();
             UiKit.Dir(_tooltip, TextAlignmentOptions.TopLeft);
         }
@@ -301,6 +387,17 @@ namespace Project.FS.Evaluation
         {
             var d = f.Definition;
             return d != null ? UiKit.Pick(d.displayNameFR, d.displayName, d.displayNameAR) : f.DisplayName;
+        }
+
+        static string LocalAction(string label)
+        {
+            switch (label)
+            {
+                case "Pull pin": return UiKit.Pick("Retirer la goupille", label, "سحب المسمار");
+                case "Go to the exit": return UiKit.Pick("Dire d'aller à la sortie", label, "اذهب إلى المخرج");
+                case "Next action": return UiKit.Pick("Action suivante", label, "الإجراء التالي");
+                default: return label;
+            }
         }
 
         static string LocalTip(InteractableBehaviour f)
@@ -325,9 +422,17 @@ namespace Project.FS.Evaluation
                               UiKit.Pick(def.briefingFR, def.briefingEN, def.briefingAR) + "\n\n<size=80%>" + Loc.T("HUD_DISCLAIMER") + "</size>";
                 UiKit.Dir(_brief, TextAlignmentOptions.TopLeft);
             }
+            // Guided: the guide card says it all (goal, action, key): no second and third copy of the same text on screen.
+            if (!_reportPanel.gameObject.activeSelf)
+            {
+                bool plain = !guided && !briefing;
+                if (_objTitle.transform.parent.gameObject.activeSelf != plain) _objTitle.transform.parent.gameObject.SetActive(plain);
+                if (_subtitle.transform.parent.gameObject.activeSelf != plain) _subtitle.transform.parent.gameObject.SetActive(plain);
+            }
             // Objective.
             int cur = _runner.CurrentStep;
-            if (cur != _shownStep)
+            if (ShowBlockedPassage(guided)) { }
+            else if (cur != _shownStep)
             {
                 _shownStep = cur;
                 if (cur >= 0)
@@ -338,15 +443,13 @@ namespace Project.FS.Evaluation
                     _subtitle.text = guided ? UiKit.Pick(s.instructionFR, s.instructionEN, s.instructionAR) : UiKit.Pick(s.titleFR, s.titleEN, s.titleAR);
                     UiKit.Dir(_objTitle, TextAlignmentOptions.TopLeft);
                     UiKit.Dir(_objText, TextAlignmentOptions.BottomLeft);
-                    Highlight(guided ? s.highlight : null);
                 }
-                else { _objTitle.text = ""; _objText.text = ""; Highlight(null); }
+                else { _objTitle.text = ""; _objText.text = ""; HighlightTarget(null); }
             }
-            // Timers: total + current step (expected time shown in Guided mode).
+            // Timers: total + current step (no countdown: nothing is lost by taking one's time).
             float onStep = Mathf.Max(0f, _runner.StepElapsed);
             _sb.Clear();
             _sb.Append(Loc.T("HUD_TIME")).Append("  ").Append(Clock(_runner.Elapsed)).Append('\n').Append("<size=75%>").Append(Loc.T("HUD_STEP")).Append("  ").Append(Clock(onStep));
-            if (guided && cur >= 0) _sb.Append(" / ").Append(Clock(def.steps[cur].expectedSeconds));
             _sb.Append("</size>");
             _timer.text = _sb.ToString();
             // Air / health from smoke exposure.
@@ -377,20 +480,23 @@ namespace Project.FS.Evaluation
             return (t / 60).ToString("00") + ":" + (t % 60).ToString("00");
         }
 
-        void Highlight(string name)
+        /// <summary>Outline + floating marker on the object to go to (Guided mode, driven by the guide card).</summary>
+        public void HighlightTarget(Transform target)
         {
+            if (target == _guideTarget && (target != null || _highlighted == null)) return;
+            _guideTarget = target;
             if (_highlighted != null) { _highlighted.SetGuideHighlight(false); _highlighted = null; }
             if (_marker != null) _marker.gameObject.SetActive(false);
-            if (string.IsNullOrEmpty(name)) return;
-            Transform target = Nearest(name);
             if (target == null) return;
             _highlighted = target.GetComponentInChildren<InteractableBehaviour>();
             if (_highlighted != null) _highlighted.SetGuideHighlight(true);
             if (_marker != null) { _marker.gameObject.SetActive(true); _marker.Follow(target); }
         }
 
-        Transform Nearest(string name)
+        /// <summary>The nearest object of that name ("EXIT": open exit, "NPC": colleague who waits).</summary>
+        public Transform Nearest(string name)
         {
+            if (string.IsNullOrEmpty(name)) return null;
             var body = PlayerLocator.Body;
             Vector3 p = body != null ? body.position : Vector3.zero;
             if (name == "EXIT")
@@ -435,32 +541,18 @@ namespace Project.FS.Evaluation
 
         void ShowReport(TrainingReport r)
         {
-            Highlight(null);
+            HighlightTarget(null);
             _reportPanel.gameObject.SetActive(true);
             _reportPanel.SetAsLastSibling();
             if (_mapRoot != null) _mapRoot.gameObject.SetActive(false);
+            foreach (var n in new[] { "Timer", "Health", "Keys" }) { var w = _reportPanel.parent.Find(n); if (w != null) w.gameObject.SetActive(false); }
+            UiKit.Round(_reportPanel.GetComponent<Image>(), 26f);
             // The report owns the screen: no objective / toast / subtitle bleeding through or on top.
             _toastBg.gameObject.SetActive(false);
             _objTitle.transform.parent.gameObject.SetActive(false);
             _subtitle.transform.parent.gameObject.SetActive(false);
-            foreach (Transform c in _reportPanel) Destroy(c.gameObject);
-            var gradeBox = UiKit.Box(_reportPanel, "Grade", new Vector2(0.03f, 0.62f), new Vector2(0.25f, 0.95f), Vector2.zero, Vector2.zero, GradeColor(r.grade));
-            var g = UiKit.Text(gradeBox.transform, "Letter", 180f, TextAlignmentOptions.Center, Color.white, true);
-            g.text = r.grade;
-            var head = UiKit.Text(UiKit.Rect(_reportPanel, "Head", new Vector2(0.28f, 0.62f), new Vector2(0.97f, 0.95f), Vector2.zero, Vector2.zero), "Text", 30f, TextAlignmentOptions.TopLeft, Color.white);
-            head.text = "<size=120%><b>" + Loc.T("HUD_REPORT") + " – " + r.scenarioId + "</b></size>\n" + r.scenarioTitle + "\n" + r.outcome + "   " + Clock(r.durationSeconds) +
-                        "\n\n<b>" + r.total.ToString("0.0") + " / 100</b>   " +
-                        $"Proc {r.procedure:0} · Sécu {r.safety:0} · Tech {r.technique:0} · Évac {r.evacuation:0} · Temps {r.time:0}";
-            var body = UiKit.Text(UiKit.Rect(_reportPanel, "Body", new Vector2(0.03f, 0.16f), new Vector2(0.97f, 0.6f), Vector2.zero, Vector2.zero), "Text", 22f, TextAlignmentOptions.TopLeft, new Color(0.9f, 0.93f, 0.96f));
-            _sb.Clear();
-            foreach (var s in r.steps) _sb.Append(s.Done ? "<color=#6e6>✓</color> " : "<color=#e66>✗</color> ").Append(s.Title).Append(s.Done ? "  " + Clock(s.ActualSeconds) : "").Append('\n');
-            _sb.Append('\n');
-            int shown = 0;
-            foreach (var e in r.errorList) { if (shown++ >= 7) break; _sb.Append("<color=#fb6>").Append(e).Append("</color>\n"); }
-            _sb.Append("\nHeadcount ").Append(r.headcountOk).Append('/').Append(r.headcountTotal);
-            if (!string.IsNullOrEmpty(EvaluationController.Instance?.LastExportPath)) _sb.Append("\n<size=80%>").Append(Loc.T("HUD_EXPORTED")).Append(' ').Append(EvaluationController.Instance.LastExportPath).Append("</size>");
-            body.text = _sb.ToString();
-            body.enableAutoSizing = true; body.fontSizeMin = 14f; body.fontSizeMax = 22f;
+            for (int i = _reportPanel.childCount - 1; i >= 0; i--) Destroy(_reportPanel.GetChild(i).gameObject);
+            TrainingReportView.Build(_reportPanel, r, _runner != null ? _runner.Current : null);
             UiKit.Button(_reportPanel, "Retry", Loc.T("HUD_RETRY"), new Vector2(0.05f, 0.03f), new Vector2(0.3f, 0.12f), () => SceneManager.LoadScene(SceneManager.GetActiveScene().name));
             string next = GameSession.CampaignActive && GameSession.CampaignIndex + 1 < GameSession.CampaignOrder.Length ? GameSession.CampaignOrder[GameSession.CampaignIndex + 1] : null;
             if (next != null)
@@ -473,6 +565,7 @@ namespace Project.FS.Evaluation
             {
                 if (Application.CanStreamedLevelBeLoaded("MainMenu")) SceneManager.LoadScene("MainMenu");
             }, UiKit.PanelLight);
+            foreach (var b in _reportPanel.GetComponentsInChildren<Button>()) UiKit.Round(b.GetComponent<Image>(), 14f);
             // Free the mouse for the buttons: gameplay input off (a click would otherwise re-lock the cursor).
             UiKit.EnsureEventSystem();
             foreach (var di in FindObjectsByType<Project.FS.XR.DesktopInput>()) di.GameplayEnabled = false;
@@ -480,17 +573,5 @@ namespace Project.FS.Evaluation
             Cursor.visible = true;
         }
 
-        static Color GradeColor(string g)
-        {
-            switch (g)
-            {
-                case "A": return new Color(0.1f, 0.6f, 0.3f);
-                case "B": return new Color(0.2f, 0.55f, 0.35f);
-                case "C": return new Color(0.6f, 0.55f, 0.1f);
-                case "D": return new Color(0.75f, 0.45f, 0.1f);
-                case "E": return new Color(0.75f, 0.3f, 0.1f);
-                default: return new Color(0.7f, 0.12f, 0.1f);
-            }
-        }
     }
 }

@@ -4,7 +4,11 @@ using UnityEngine;
 
 namespace Project.FS.XR
 {
-    /// <summary>Quarter-turn gas isolation valve (kitchen). Isolating the gas first is mandatory for a gas fire.</summary>
+    /// <summary>
+    /// Quarter-turn gas isolation valve (kitchen). Isolating the gas first is mandatory for a gas fire.
+    /// Open = lever along the pipe; closed = lever across it: it turns around the spindle, which comes out of the
+    /// wall towards the player (the handle's local Z), clockwise to close.
+    /// </summary>
     public sealed class GasValve : InteractableBehaviour
     {
         [SerializeField] int gasLine;
@@ -13,6 +17,7 @@ namespace Project.FS.XR
         float _t;
 
         public bool IsClosed { get; private set; }
+        public Transform Handle => handle;
 
         protected override void OnUseStarted(IInteractor interactor)
         {
@@ -30,7 +35,7 @@ namespace Project.FS.XR
         {
             if (handle == null) return;
             _t = Mathf.MoveTowards(_t, IsClosed ? 1f : 0f, Time.deltaTime * 5f);
-            handle.localRotation = Quaternion.Euler(0f, 90f * _t, 0f);
+            handle.localRotation = Quaternion.Euler(0f, 0f, 90f * _t);
         }
     }
 }

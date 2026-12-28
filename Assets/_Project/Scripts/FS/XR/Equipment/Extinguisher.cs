@@ -260,8 +260,7 @@ namespace Project.FS.XR
             if (IsHeld && di != null && ReferenceEquals(Holder, di))
             {
                 // Desktop (first/third person): the hose follows the camera aim point.
-                Vector3 target = di.AimPoint();
-                Vector3 dir = target - nozzlePivot.position;
+                Vector3 dir = LobTo(di.AimPoint()) - nozzlePivot.position;
                 if (dir.sqrMagnitude > 0.01f)
                 {
                     Quaternion want = Quaternion.LookRotation(dir, Vector3.up);
@@ -273,6 +272,12 @@ namespace Project.FS.XR
                 // VR, second hand on the hose: the nozzle is where that hand is, aimed where it points.
                 float kh = 1f - Mathf.Exp(-30f * dt);
                 nozzlePivot.SetPositionAndRotation(Vector3.Lerp(nozzlePivot.position, hp, kh), Quaternion.Slerp(nozzlePivot.rotation, hr, kh));
+            }
+            else if (AimsWhereThePlayerLooks(out Vector3 look))
+            {
+                Vector3 dir = LobTo(look) - nozzlePivot.position;
+                if (dir.sqrMagnitude > 0.01f)
+                    nozzlePivot.rotation = Quaternion.Slerp(nozzlePivot.rotation, Quaternion.LookRotation(dir, Vector3.up), 1f - Mathf.Exp(-18f * dt));
             }
             else if (IsHeld && Holder != null && Holder.Kind == InteractorKind.XRController && Holder.AttachPoint != null)
             {
@@ -288,6 +293,37 @@ namespace Project.FS.XR
                 Quaternion want = IsHeld && aimPose != null ? aimPose.localRotation : _nozzleRest;
                 nozzlePivot.localRotation = Quaternion.Slerp(nozzlePivot.localRotation, want, k);
             }
+        }
+
+        /// <summary>Fall of the jet after <paramref name="t"/> metres (water and foam drop, gas and powder much less).</summary>
+        float Drop(float t) => (Agent == ExtinguishingAgent.Water || Agent == ExtinguishingAgent.Foam ? 0.045f : 0.015f) * t * t;
+
+        /// <summary>Where to point so that the falling jet lands on <paramref name="p"/>: what the player looks at is what gets wet.</summary>
+        Vector3 LobTo(Vector3 p) => p + Vector3.up * Drop(Mathf.Min(Vector3.Distance(p, nozzlePivot.position), Definition != null ? Definition.range : 4f));
+
+        static readonly RaycastHit[] s_Look = new RaycastHit[12];
+
+        /// <summary>
+        /// Simulator, holding hand not selected: the mouse turns the head, not the hand, so the nozzle follows the look
+        /// (the resting hand pointed over the fire and nothing the player did could lower it). With the hand selected
+        /// (T / Y) the nozzle follows the hand, as in a headset.
+        /// </summary>
+        bool AimsWhereThePlayerLooks(out Vector3 point)
+        {
+            point = default;
+            var sim = VRSimulatorHands.Instance;
+            var head = PlayerLocator.Head;
+            if (!IsHeld || sim == null || head == null || Holder == null || Holder.Kind != InteractorKind.XRController || sim.IsSelected(Holder.Hand)) return false;
+            int n = Physics.RaycastNonAlloc(head.position, head.forward, s_Look, 12f, ~LayerMask.GetMask("Player", "UI"), QueryTriggerInteraction.Ignore);
+            float best = 12f;
+            for (int i = 0; i < n; i++)
+            {
+                var c = s_Look[i].collider;
+                if (s_Look[i].distance >= best || c.transform.IsChildOf(transform) || c.GetComponentInParent<VRHand>() != null) continue;
+                best = s_Look[i].distance;
+            }
+            point = head.position + head.forward * best;
+            return true;
         }
 
         void ApplyTick(float dt)
@@ -357,9 +393,7 @@ namespace Project.FS.XR
             cross = pos;
             if (t <= 0.1f) return false;
             cross = origin + dir * t;
-            // Water and foam jets drop with distance; gas jets (CO2) and powder much less.
-            float drop = Agent == ExtinguishingAgent.Water || Agent == ExtinguishingAgent.Foam ? 0.045f * t * t : 0.015f * t * t;
-            cross.y -= drop;
+            cross.y -= Drop(t);
             var fo = fs.OwnerOf(node);
             float radius = fo != null && fo.fuelType != null ? fo.fuelType.flameRadius : 0.3f;
             float flameH = Mathf.Max(0.2f, fs.FlameHeight(node));

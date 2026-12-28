@@ -15,6 +15,8 @@ namespace Project.Core
         public LocomotionStyle locomotion = LocomotionStyle.Teleport;
         public TurnStyle turn = TurnStyle.Snap;
         [Range(15f, 90f)] public float snapTurnDegrees = 45f;
+        [Tooltip("VR walking speed (m/s): left stick in smooth mode, W/A/S/D in the simulator.")]
+        [Range(1f, 4f)] public float moveSpeed = 2.5f;
         public bool vignette = true;
         public bool seated;
         [Tooltip("Extra virtual height added when playing seated (metres).")]
@@ -22,6 +24,19 @@ namespace Project.Core
         [Tooltip("Photosensitivity rule: no light/alarm flashing above this frequency.")]
         public float maxFlashHz = 3f;
         public float desktopMouseSensitivity = 0.08f;
+
+        /// <summary>Walking speeds offered on the wrist menu's comfort page (m/s).</summary>
+        public static readonly float[] MoveSpeeds = { 1.6f, 2.5f, 3.5f };
+
+        /// <summary>VR running speed (m/s): 4 at the default walk, like on Desktop.</summary>
+        public float RunSpeed => Mathf.Min(moveSpeed * 1.6f, 5f);
+
+        /// <summary>The next offered walking speed, back to the slowest after the fastest.</summary>
+        public static float NextMoveSpeed(float current)
+        {
+            foreach (float v in MoveSpeeds) if (v > current + 0.01f) return v;
+            return MoveSpeeds[0];
+        }
 
         static ComfortSettings s_Current;
 

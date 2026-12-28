@@ -18,8 +18,11 @@ namespace Project.FS.XR
     /// it nearer / farther; W/A/S/D always walk the body (as shipped they moved the selected hand: it flew off on
     /// its own when one walked), right button + mouse always looks around and carries both hands, which stay within
     /// arm's reach. G grips / releases the selected hand and stays latched, so each hand keeps what it holds while the
-    /// other works. F trigger (held), 1 A/X, 2 B/Y and the I/J/K/L stick go to the selected hand (release included, to
-    /// the hand that pressed); M is the left controller's menu button.
+    /// other works; a G that closed on nothing does not count, the next one tries again. F trigger (held), 1 A/X, 2 B/Y
+    /// and the I/J/K/L stick go to the selected hand (release included, to the hand that pressed), or with no hand
+    /// selected to the one that holds something. With no hand selected the free hand's ray goes where the player looks:
+    /// look at a thing and press G (take, push) or F (click). M is the left controller's menu button.
+    /// Left Shift runs (standing); the walk starts and stops smoothly and is no faster on the diagonal.
     /// U toggles the one-hand assist. Bindings are changed at runtime only (the sample assets stay untouched).
     /// </summary>
     [DefaultExecutionOrder(-200)]
@@ -38,6 +41,7 @@ namespace Project.FS.XR
         [SerializeField] InputActionProperty secondary = new InputActionProperty(new InputAction("B/Y Button", InputActionType.Button, "<Keyboard>/2"));
         [SerializeField] InputActionProperty menu = new InputActionProperty(new InputAction("Menu Button", InputActionType.Button, "<Keyboard>/m"));
         [SerializeField] InputActionProperty oneHand = new InputActionProperty(new InputAction("One Hand Assist", InputActionType.Button, "<Keyboard>/u"));
+        [SerializeField] InputActionProperty run = new InputActionProperty(new InputAction("Run", InputActionType.Button, "<Keyboard>/leftShift"));
 
         XRInteractionSimulator _sim;
         readonly bool[] _latched = new bool[2];                 // grip latched, per hand (0 left, 1 right)
@@ -48,6 +52,8 @@ namespace Project.FS.XR
         /// <summary>Hand(s) the keyboard and mouse act on now (None: the body / head).</summary>
         public bool LeftSelected { get; private set; }
         public bool RightSelected { get; private set; }
+        /// <summary>The run key is down (<see cref="VRSimulatorLimits"/> turns it into speed).</summary>
+        public bool RunHeld => run.action != null && run.action.IsPressed();
         public bool GripLatched(Handedness h) => _latched[h == Handedness.Left ? 0 : 1];
         public IEnumerable<InputAction> Actions
         {
@@ -57,7 +63,7 @@ namespace Project.FS.XR
         IEnumerable<InputActionProperty> All()
         {
             yield return selectLeft; yield return selectRight; yield return grip; yield return trigger;
-            yield return primary; yield return secondary; yield return menu; yield return oneHand;
+            yield return primary; yield return secondary; yield return menu; yield return oneHand; yield return run;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -167,12 +173,24 @@ namespace Project.FS.XR
 
         float MoveInput(int i) => _moveAction[i] != null && _moveAction[i].enabled ? _moveAction[i].ReadValue<float>() : 0f;
 
+        const float WalkResponse = 12f; // start / stop smoothing, 1/s (same as the Desktop body)
+        Vector2 _walk;                  // smoothed walk input: x right, y forward, never longer than 1
+
+        void SmoothWalk()
+        {
+            var want = Vector2.ClampMagnitude(new Vector2(MoveInput(0), MoveInput(2)), 1f);
+            _walk = Vector2.Lerp(_walk, want, 1f - Mathf.Exp(-WalkResponse * Time.deltaTime));
+            if ((_walk - want).sqrMagnitude < 1e-4f) _walk = want;
+        }
+
         /// <summary>The move keys reach the simulator (its next update: it runs first, order -29991) in body mode only.</summary>
         void FeedSimulator()
         {
             _handMode = LeftSelected || RightSelected;
-            for (int i = 0; i < 3; i++)
-                if (_move[i] != null) _move[i].manualValue = _handMode ? 0f : MoveInput(i);
+            SmoothWalk();
+            if (_move[0] != null) _move[0].manualValue = _handMode ? 0f : _walk.x;
+            if (_move[1] != null) _move[1].manualValue = _handMode ? 0f : MoveInput(1);
+            if (_move[2] != null) _move[2].manualValue = _handMode ? 0f : _walk.y;
         }
 
         /// <summary>The cursor's view ray, in the head's frame (so looking around alone does not move it).</summary>
@@ -216,7 +234,7 @@ namespace Project.FS.XR
                 }
 
                 // W/A/S/D: the body walks on the floor (head yaw frame), both hands with it.
-                Vector3 walk = new Vector3(MoveInput(0) * _sim.translateXSpeed, 0f, MoveInput(2) * _sim.translateZSpeed) * (_sim.bodyTranslateMultiplier * Time.deltaTime);
+                Vector3 walk = new Vector3(_walk.x * _sim.translateXSpeed, 0f, _walk.y * _sim.translateZSpeed) * (_sim.bodyTranslateMultiplier * Time.deltaTime);
                 if (walk.sqrMagnitude > 0f)
                 {
                     walk = Quaternion.Euler(0f, e.y, 0f) * walk;
@@ -242,6 +260,8 @@ namespace Project.FS.XR
                 s_Hmd.SetValue(_sim, hmd);
             }
 
+            if (!_handMode) dirty |= CarryLow(c, eye, hmd.centerEyeRotation);
+            else _carry[0] = _carry[1] = Carry.None;
             for (int h = 0; h < 2; h++)
             {
                 var off = c[h].devicePosition - eye;
@@ -257,9 +277,48 @@ namespace Project.FS.XR
             _cursorDirBefore = CursorDirInHead();
         }
 
+        enum Carry { None, Taken, Held, Back }
+        readonly Carry[] _carry = new Carry[2];
+        /// <summary>Where a thing taken by looking at it is carried: low on its side, so it does not hide what is ahead.</summary>
+        static readonly Vector3 CarryPose = new Vector3(0.27f, -0.32f, 0.40f);
+
+        /// <summary>
+        /// A thing taken with no hand selected (look + G): at the resting pose, 30 cm from the eyes, an extinguisher
+        /// covered half of the view, the fire included. The hand brings it down beside the body and goes back to rest
+        /// once empty. A hand placed with T / Y + mouse stays where the player put it.
+        /// </summary>
+        bool CarryLow(XRSimulatedControllerState[] c, Vector3 eye, Quaternion head)
+        {
+            bool moved = false;
+            for (int h = 0; h < 2; h++)
+            {
+                if (_carry[h] == Carry.None) continue;
+                bool holds = Holding(h == 0 ? Handedness.Left : Handedness.Right);
+                var item = holds ? (VRHand.Get(h == 0 ? Handedness.Left : Handedness.Right).Held as Component)?.GetComponentInParent<InteractableBehaviour>() : null;
+                if (_carry[h] == Carry.Taken)
+                {
+                    if (item != null && item.IsGrabbable) _carry[h] = Carry.Held;
+                    else { if (!_latched[h]) _carry[h] = Carry.None; continue; }
+                }
+                else if (_carry[h] == Carry.Held && !holds) _carry[h] = Carry.Back;
+                bool low = _carry[h] == Carry.Held;
+                Vector3 side = low ? new Vector3(h == 0 ? -CarryPose.x : CarryPose.x, CarryPose.y, CarryPose.z) : h == 0 ? LeftRest : RightRest;
+                // It hangs upright: only the turn of the head, not its tilt.
+                Quaternion rot = (low ? Quaternion.Euler(0f, head.eulerAngles.y, 0f) : head) * Quaternion.Euler(RestEuler);
+                float k = 1f - Mathf.Exp(-8f * Time.deltaTime);
+                Vector3 local = Vector3.Lerp(Quaternion.Inverse(head) * (c[h].devicePosition - eye), side, k);
+                c[h].devicePosition = eye + head * local;
+                c[h].deviceRotation = Quaternion.Slerp(c[h].deviceRotation, rot, k);
+                if (!low && (local - side).sqrMagnitude < 1e-4f) _carry[h] = Carry.None;
+                moved = true;
+            }
+            return moved;
+        }
+
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            if (_dot != null) Destroy(_dot.gameObject);
             foreach (var p in All()) p.action?.Disable();
             foreach (var (a, i) in _overrides) if (a != null) a.RemoveBindingOverride(i);
             _overrides.Clear();
@@ -290,17 +349,174 @@ namespace Project.FS.XR
 
         Handedness Target => LeftSelected && !RightSelected ? Handedness.Left : Handedness.Right;
 
+        /// <summary>
+        /// Hand of the trigger and A/X, B/Y: the selected one; with no hand selected, the one that holds something (an
+        /// extinguisher carried in the left hand is squeezed by F without having to select that hand first).
+        /// </summary>
+        Handedness ButtonTarget =>
+            !LeftSelected && !RightSelected && !Holding(Handedness.Right) && Holding(Handedness.Left) ? Handedness.Left : Target;
+
+        /// <summary>The mouse moves this hand (else it moves the view, and the hand only rides along).</summary>
+        public bool IsSelected(Handedness h) => h == Handedness.Left ? LeftSelected : RightSelected;
+
+        static bool Holding(Handedness h)
+        {
+            var hand = VRHand.Get(h);
+            return hand != null && hand.Holds;
+        }
+
+        /// <summary>A grip that closed on nothing opens again by itself after this long, unless something to hold is within reach.</summary>
+        const float EmptyGripTime = 0.8f, EmptyGripReach = 0.6f;
+        readonly float[] _emptyGrip = new float[2];
+
+        /// <summary>
+        /// A control (alarm, valve, switch, button) is pressed, not carried: G on it is a click. Left latched, the hand
+        /// kept "holding" the alarm box and the next G, on the extinguisher, only let go of it.
+        /// </summary>
+        bool PressedNotCarried(VRHand hand)
+        {
+            var held = hand.Held as Component;
+            if (held == null) return false;
+            var item = held.GetComponentInParent<InteractableBehaviour>();
+            if (item != null && item.IsGrabbable) return false;
+            return !IsSelected(hand.Hand) || held.GetComponent<UnityEngine.XR.Interaction.Toolkit.Filtering.XRPokeFilter>() != null;
+        }
+
+        const float ClickTime = 0.25f;
+
+        void OpenEmptyGrips()
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                var h = i == 0 ? Handedness.Left : Handedness.Right;
+                var hand = VRHand.Get(h);
+                if (_latched[i] && hand != null && hand.Holds && PressedNotCarried(hand))
+                {
+                    _emptyGrip[i] += Time.deltaTime;
+                    if (_emptyGrip[i] >= ClickTime) { _emptyGrip[i] = 0f; SetGrip(h, false); }
+                    continue;
+                }
+                if (!_latched[i] || hand == null || hand.Holds) { _emptyGrip[i] = 0f; continue; }
+                _emptyGrip[i] += Time.deltaTime;
+                if (_emptyGrip[i] < EmptyGripTime) continue;
+                int mask = LayerMask.GetMask("Interactable", "NPC");
+                if (mask != 0 && Physics.CheckSphere(hand.PalmPosition, EmptyGripReach, mask, QueryTriggerInteraction.Collide)) continue;
+                SetGrip(h, false);
+            }
+        }
+
+        // ------------------------------------------------------------------ look and press
+
+        Transform _look, _dot;
+        UnityEngine.XR.Interaction.Toolkit.Interactors.Casters.CurveInteractionCaster _lookCaster;
+        Transform _casterOrigin;
+        static readonly RaycastHit[] s_Look = new RaycastHit[24];
+
+        /// <summary>What the player looks at while no hand is selected (null: nothing to use there), and how far it is.</summary>
+        public InteractableBehaviour LookItem { get; private set; }
+        public float LookDistance { get; private set; }
+
+        /// <summary>The hand that takes and presses things when none is selected: the right one, the left when the right carries something.</summary>
+        static Handedness FreeHand => Holding(Handedness.Right) && !Holding(Handedness.Left) ? Handedness.Left : Handedness.Right;
+
+        const float LookReach = 3f;
+
+        /// <summary>A door, a switch, a colleague within reach in the middle of the view: G means that, not "let go of the extinguisher".</summary>
+        bool LooksAtControl => !LeftSelected && !RightSelected && LookItem != null && !LookItem.IsGrabbable && LookDistance < LookReach;
+
+        /// <summary>
+        /// No hand selected: the mouse turns the head and the free hand rests, so its ray passed beside what the player
+        /// looked at and G / F did nothing. Its ray now goes where the player looks (the hand itself does not move): look
+        /// at a thing, G takes or presses it, F clicks it. A small dot marks the point looked at.
+        /// </summary>
+        void AimWhereThePlayerLooks()
+        {
+            var hand = VRHand.Get(FreeHand);
+            var head = PlayerLocator.Head;
+            bool body = !LeftSelected && !RightSelected && head != null && PlayerLocator.IsVR;
+            bool on = body && hand != null && !hand.Holds;
+            LookItem = null;
+            var caster = on && hand.GrabInteractor is UnityEngine.XR.Interaction.Toolkit.Interactors.NearFarInteractor nf
+                ? nf.farInteractionCaster as UnityEngine.XR.Interaction.Toolkit.Interactors.Casters.CurveInteractionCaster : null;
+            if (caster != _lookCaster)
+            {
+                if (_lookCaster != null && _casterOrigin != null) _lookCaster.castOrigin = _casterOrigin;
+                _lookCaster = caster;
+                if (caster != null)
+                {
+                    _casterOrigin = caster.castOrigin;
+                    if (_look == null) _look = new GameObject("LookAim").transform;
+                    _look.SetParent(_casterOrigin, false);
+                    caster.castOrigin = _look;
+                }
+            }
+            if (_dot != null && _dot.gameObject.activeSelf != body) _dot.gameObject.SetActive(body);
+            if (!body) return;
+            Vector3 point = LookPoint(head, out float distance, out bool usable, out var item);
+            LookItem = item; LookDistance = distance;
+            if (_lookCaster != null && _look != null && (point - _look.position).sqrMagnitude > 1e-4f)
+                _look.rotation = Quaternion.LookRotation(point - _look.position, Vector3.up);
+            if (_dot == null) _dot = MakeDot();
+            _dot.position = Vector3.Lerp(head.position, point, 0.97f);
+            _dot.localScale = Vector3.one * (distance * (usable && on ? 0.011f : 0.006f));
+        }
+
+        static Transform MakeDot()
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            go.name = "LookDot";
+            Destroy(go.GetComponent<Collider>());
+            go.layer = LayerMask.NameToLayer("Ignore Raycast");
+            var r = go.GetComponent<Renderer>();
+            r.sharedMaterial = RuntimeMaterials.Glow(new Color(0.85f, 0.97f, 1f));
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            return go.transform;
+        }
+
+        /// <summary>Part of something in a hand (the pin and the hose are items of their own on the extinguisher).</summary>
+        static bool Carried(Transform t)
+        {
+            for (var i = t.GetComponentInParent<InteractableBehaviour>(); i != null; i = i.transform.parent != null ? i.transform.parent.GetComponentInParent<InteractableBehaviour>() : null)
+                if (i.IsHeld) return true;
+            return false;
+        }
+
+        /// <summary>First thing in the middle of the view (solid, or a control's touch volume); 4 m ahead when there is none.</summary>
+        static Vector3 LookPoint(Transform head, out float distance, out bool usable, out InteractableBehaviour looked)
+        {
+            distance = 4f; usable = false; looked = null;
+            int n = Physics.RaycastNonAlloc(head.position, head.forward, s_Look, 10f, ~LayerMask.GetMask("Player", "Smoke", "Ignore Raycast"), QueryTriggerInteraction.Collide);
+            float best = float.MaxValue;
+            for (int i = 0; i < n; i++)
+            {
+                var c = s_Look[i].collider;
+                if (s_Look[i].distance >= best || c.GetComponentInParent<VRHand>() != null) continue;
+                var item = c.GetComponentInParent<InteractableBehaviour>();
+                bool control = item != null || c.GetComponentInParent<VRPokeButton>() != null;
+                if (c.isTrigger && !control) continue;      // rooms, smoke, sensors
+                if (Carried(c.transform)) continue;         // what is carried hangs in the view
+                best = s_Look[i].distance;
+                usable = control;
+                looked = item;
+            }
+            if (best < float.MaxValue) distance = best;
+            return head.position + head.forward * distance;
+        }
+
         void Update()
         {
             if (_sim == null) return;
             if (oneHand.action != null && oneHand.action.WasPressedThisFrame()) VRAssist.OneHand = !VRAssist.OneHand;
             Select();
+            AimWhereThePlayerLooks();
             FeedSimulator();
             Press(grip.action, Button.Grip, latch: true);
             Press(trigger.action, Button.Trigger);
             Press(primary.action, Button.Primary);
             Press(secondary.action, Button.Secondary);
             Press(menu.action, Button.Menu, only: Handedness.Left); // the wrist menu button exists on the left controller only
+            OpenEmptyGrips();
             Flush();
         }
 
@@ -335,13 +551,17 @@ namespace Project.FS.XR
             if (latch)
             {
                 if (!a.WasPressedThisFrame()) return;
-                var h = Target;
+                bool body = !LeftSelected && !RightSelected;
+                var h = LooksAtControl ? FreeHand : Target;
                 int i = h == Handedness.Left ? 0 : 1;
+                if (body && !Holding(h)) _carry[i] = Carry.Taken;
+                // Closed on nothing (a grip that missed): this G is a new try, not a release. Release and press again.
+                if (_latched[i] && !Holding(h)) { _emptyGrip[i] = 0f; _events.Add((b, h, false)); _events.Add((b, h, true)); return; }
                 _latched[i] = !_latched[i];
                 _events.Add((b, h, _latched[i]));
                 return;
             }
-            var to = only != Handedness.None ? only : Target;
+            var to = only != Handedness.None ? only : ButtonTarget;
             if (a.WasPressedThisFrame()) { _downHand[(int)b] = to; _events.Add((b, to, true)); }
             if (a.WasReleasedThisFrame()) _events.Add((b, _downHand[(int)b], false));
         }

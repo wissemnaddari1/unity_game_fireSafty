@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Project.FS.Scenario
 {
-    public enum ScenarioPhase { Idle, Briefing, Running, Completed, Failed }
+    public enum ScenarioPhase { Idle, Briefing, Running, Completed, Stopped }
 
     /// <summary>
     /// FS-T2 scenario logic: loads a ScenarioDefinition into the building (spawn, fires on a timeline,
@@ -17,6 +17,9 @@ namespace Project.FS.Scenario
     /// polling), enforces action order, detects hazard zones (fire proximity, smoke at head height,
     /// authored HazardZones) and validates the evacuation (player outside, at the assembly point, full
     /// headcount, no lift, no re-entry). Everything is logged to the shared DecisionLog for FS-T3.
+    /// It is a training: nothing is won or lost. No time limit and no failure end the run; it ends when every step is
+    /// done or closed (a step that became impossible is closed as "not done" and the run goes on), or when the player
+    /// asks for the score (<see cref="Stop"/>). The report then lists what was done and what was not.
     /// </summary>
     [DefaultExecutionOrder(-20)]
     public sealed class ScenarioRunner : MonoBehaviour, ITickable
@@ -30,7 +33,10 @@ namespace Project.FS.Scenario
         public ScenarioDefinition Current { get; private set; }
         public ScenarioPhase Phase { get; private set; } = ScenarioPhase.Idle;
         public float Elapsed { get; private set; }
-        public string FailReason { get; private set; }
+        /// <summary>Why the run was stopped before its last step (null otherwise).</summary>
+        public string StopReason { get; private set; }
+        /// <summary>The run is over and its report is out.</summary>
+        public bool Ended => Phase == ScenarioPhase.Completed || Phase == ScenarioPhase.Stopped;
         public int StepCount => Current != null ? Current.steps.Length : 0;
         public bool IsDone(int i) => _done != null && i >= 0 && i < _done.Length && _done[i];
         /// <summary>Step closed without being done (became impossible, e.g. the fire burnt itself out).</summary>
@@ -105,7 +111,7 @@ namespace Project.FS.Scenario
             Unsubscribe();
             Current = def;
             Elapsed = 0f;
-            FailReason = null;
+            StopReason = null;
             OrderViolations = 0;
             HazardWarnings = 0;
             PlayerReentered = false;
@@ -139,6 +145,9 @@ namespace Project.FS.Scenario
             _detectors = FindObjectsByType<SmokeDetector>();
             SetDetectors(def.detectorDelay <= 0f);
 
+            // Burning debris that will come down on the evacuation route of this level.
+            DebrisSpot.ArmAll(def.id);
+
             DecisionLog.Shared.EntryAdded += OnEntry;
             if (FireSystem.Instance != null) FireSystem.Instance.FireEventRaised += OnFireEvent;
 
@@ -171,15 +180,17 @@ namespace Project.FS.Scenario
         {
             if (Phase == p) return;
             Phase = p;
+            if (Ended) DebrisSpot.DisarmAll();
             PhaseChanged?.Invoke(p);
         }
 
-        public void Fail(string reason)
+        /// <summary>Ends the run here and shows the score: what is not done yet is listed as not done (not a failure).</summary>
+        public void Stop(string reason)
         {
-            if (Phase == ScenarioPhase.Completed || Phase == ScenarioPhase.Failed) return;
-            FailReason = reason;
-            DecisionLog.Shared.Add("SCENARIO_FAILED", reason, DecisionSeverity.Critical, "Scenario");
-            SetPhase(ScenarioPhase.Failed);
+            if (Current == null || Phase == ScenarioPhase.Idle || Ended) return;
+            StopReason = reason;
+            DecisionLog.Shared.Add("SCENARIO_STOPPED", reason, DecisionSeverity.Info, "Scenario");
+            SetPhase(ScenarioPhase.Stopped);
         }
 
         /// <summary>Ends the run (all mandatory steps done) and checks evacuation completeness.</summary>
@@ -241,7 +252,7 @@ namespace Project.FS.Scenario
 
         public void Tick(float dt)
         {
-            if (Current == null || Phase == ScenarioPhase.Idle || Phase == ScenarioPhase.Completed || Phase == ScenarioPhase.Failed) return;
+            if (Current == null || Phase == ScenarioPhase.Idle || Ended) return;
             Elapsed += dt;
             if (Phase == ScenarioPhase.Briefing)
             {
@@ -259,13 +270,10 @@ namespace Project.FS.Scenario
             }
             if (!_detectorsArmed && t >= Current.detectorDelay) SetDetectors(true);
 
+            HoldFires();
             EvaluateSteps(dt);
             Evacuation();
             Hazards();
-
-            var hp = PlayerHealth.Instance;
-            if (hp != null && hp.IsDead) Fail(hp.Cause == DeathCause.Flames ? "Killed by the flames" : "Overcome by smoke");
-            if (Current.timeLimit > 0f && t > Current.timeLimit) Fail("Time limit exceeded");
         }
 
         /// <summary>
@@ -302,11 +310,53 @@ namespace Project.FS.Scenario
             }
         }
 
+        /// <summary>
+        /// Guided mode: the fire of a step waits for the trainee. Once most of its fuel is gone it stays a small steady
+        /// fire (no spread, little smoke) until it is put out, instead of burning itself out while they are still
+        /// reading what to do or looking for the extinguisher. Evaluation mode: real time.
+        /// </summary>
+        void HoldFires()
+        {
+            var fs = FireSystem.Instance;
+            if (fs == null || fs.Sim == null) return;
+            bool guided = GameSession.Mode == TrainingMode.Guided;
+            for (int i = 0; i < Current.steps.Length; i++)
+            {
+                var s = Current.steps[i];
+                if (s.condition != StepCondition.FuelOut || !_fuels.TryGetValue(s.target, out var fuel) || fuel.FirstNode < 0) continue;
+                bool hold = guided && !_done[i] && !_missed[i];
+                for (int k = 0; k < fuel.NodeCount; k++) fs.Sim.SetHeld(fuel.FirstNode + k, hold);
+            }
+        }
+
+        /// <summary>Seconds the player waits at the assembly point before the missing are reported to the fire brigade.</summary>
+        public float HeadcountWait(int step) => Mathf.Max(60f, Current.steps[step].expectedSeconds);
+
+        /// <summary>Colleagues still in the building that the player can talk to.</summary>
+        static int LeftToInstruct()
+        {
+            int n = 0;
+            foreach (var a in EvacuationRegistry.All)
+                if (!a.WasInstructed && !a.IsOutside && a.Personality != NpcPersonality.Victim && a.State != NpcState.AtAssembly && a.State != NpcState.Incapacitated) n++;
+            return n;
+        }
+
+        /// <summary>Colleagues who do not leave until the player speaks to them (they wait at their desk or are frozen).</summary>
+        public static int WaitingForWord()
+        {
+            int n = 0;
+            foreach (var a in EvacuationRegistry.All)
+                if (!a.WasInstructed && !a.IsOutside && (a.Personality == NpcPersonality.Guideable || a.Personality == NpcPersonality.Freezer)
+                    && (a.State == NpcState.Working || a.State == NpcState.Alerted || a.State == NpcState.Waiting || a.State == NpcState.Frozen)) n++;
+            return n;
+        }
+
         void CompleteStep(int i)
         {
             var s = Current.steps[i];
             _done[i] = true;
             _doneAt[i] = Elapsed;
+            if (!s.optional) DebrisSpot.StepsDone++;
             DecisionLog.Shared.Add("STEP_DONE", s.id + " " + s.titleEN, DecisionSeverity.Good, "Scenario");
             StepCompleted?.Invoke(i);
         }
@@ -314,6 +364,7 @@ namespace Project.FS.Scenario
         void MissStep(int i, string code, string why)
         {
             _missed[i] = true;
+            if (!Current.steps[i].optional) DebrisSpot.StepsDone++; // the level moves on all the same
             Violate(code, "\"" + Current.steps[i].titleEN + "\": " + why, DecisionSeverity.Error);
         }
 
@@ -352,16 +403,35 @@ namespace Project.FS.Scenario
                 case StepCondition.ColleaguesInstructed:
                     int n = 0;
                     foreach (var a in EvacuationRegistry.All) if (a.WasInstructed) n++;
-                    return n >= Mathf.Max(1, s.intParam);
+                    // All those who wait for a word, not only the first one: the others stayed at their desks and the headcount never came right.
+                    if (n >= Mathf.Max(1, s.intParam) && WaitingForWord() == 0) return true;
+                    // Everybody is already on the way out by themselves: nobody left to talk to, the step is over.
+                    return i == CurrentStep && LeftToInstruct() == 0;
                 case StepCondition.PlayerOutside: return body != null && dir != null && dir.IsOutside(body.position);
                 case StepCondition.PlayerAtAssembly: return body != null && AssemblyPoint.Instance != null && AssemblyPoint.Instance.Contains(body.position);
                 case StepCondition.HeadcountComplete:
                     // Casualties (burnt, incapacitated) cannot come: they are reported, they do not block the count.
-                    foreach (var a in EvacuationRegistry.All) if (a.Personality != NpcPersonality.Victim && a.State != NpcState.AtAssembly && a.State != NpcState.Incapacitated) return false;
+                    foreach (var a in EvacuationRegistry.All)
+                    {
+                        if (a.Personality == NpcPersonality.Victim || a.State == NpcState.AtAssembly || a.State == NpcState.Incapacitated) continue;
+                        // Nobody goes back in for the missing: after a while they are reported to the fire brigade and the run ends.
+                        if (i == CurrentStep && StepElapsed > HeadcountWait(i) && _timedStep == i) MissStep(i, "HEADCOUNT_REPORTED", "missing colleagues reported to the fire brigade");
+                        return false;
+                    }
                     return EvacuationRegistry.Total > 0;
                 case StepCondition.ExtinguisherTaken:
                     return string.IsNullOrEmpty(s.target) ? HasCodePrefix("EQUIP_EXT_") : _codes.Contains("EQUIP_EXT_" + s.target.ToUpperInvariant());
-                case StepCondition.BlanketApplied: return _codes.Contains(EquipCodes.BlanketApplied);
+                case StepCondition.BlanketApplied:
+                    if (_codes.Contains(EquipCodes.BlanketApplied)) return true;
+                    // The fire it is for is already out (another agent, or burnt out): nothing left to cover.
+                    for (int k = i + 1; i == CurrentStep && k < Current.steps.Length; k++)
+                    {
+                        if (Current.steps[k].condition != StepCondition.FuelOut) continue;
+                        if (fs != null && _fuels.TryGetValue(Current.steps[k].target, out var pan) && pan.FirstNode >= 0 && FuelEverLit(fs, pan) && Stable(i, !Burning(fs, pan), 5f))
+                            MissStep(i, "FIRE_ALREADY_OUT", "the fire was already out");
+                        break;
+                    }
+                    return false;
                 case StepCondition.EventCode: return _codes.Contains(s.target);
                 case StepCondition.TimeElapsed: return Elapsed >= s.floatParam;
             }

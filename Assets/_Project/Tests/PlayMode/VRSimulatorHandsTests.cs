@@ -4,6 +4,7 @@ using System.Reflection;
 using NUnit.Framework;
 using Project.Core;
 using Project.Fire;
+using Project.FS.Environment;
 using Project.FS.Scenario;
 using Project.FS.XR;
 using UnityEngine;
@@ -189,6 +190,14 @@ namespace Project.Tests
             yield return null; yield return null; yield return null;
         }
 
+        /// <summary>Turns the head up / down onto a point straight ahead (as the player does with the mouse).</summary>
+        static IEnumerator LookAt(Vector3 world)
+        {
+            Vector3 to = world - VRTestRig.Head.position;
+            yield return Look(Mathf.Atan2(-to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg);
+            yield return VRTestRig.Wait(0.4f);
+        }
+
         IEnumerator Select(Handedness h)
         {
             var hands = VRSimulatorHands.Instance;
@@ -213,12 +222,20 @@ namespace Project.Tests
             Assert.IsTrue(VRSimulatorHands.Instance.GripLatched(hand.Hand));
         }
 
+        /// <summary>The water extinguisher nearest to the waste bin (always the same one).</summary>
         static Extinguisher Water()
         {
+            var bin = GameObject.Find("Fire_F1_WasteBin");
+            Vector3 from = bin != null ? bin.transform.position : Vector3.zero;
+            Extinguisher best = null; float bd = float.MaxValue;
             foreach (var e in Object.FindObjectsByType<Extinguisher>())
-                if (e.Agent == ExtinguishingAgent.Water && e.Definition != null && !e.Definition.unlimited
-                    && e.GetComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>() != null) return e;
-            return null;
+            {
+                if (e.Agent != ExtinguishingAgent.Water || e.Definition == null || e.Definition.unlimited
+                    || e.GetComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>() == null) continue;
+                float d = (e.transform.position - from).sqrMagnitude;
+                if (d < bd) { bd = d; best = e; }
+            }
+            return best;
         }
 
         static Extinguisher OtherNear(Extinguisher a)
@@ -233,14 +250,33 @@ namespace Project.Tests
             return best;
         }
 
+        /// <summary>
+        /// Stands the body at a distance from a point, looking its way, where a player can stand: on the floor (not on a
+        /// desk), nothing in the way of the body nor between the eyes and the point. Tries around the point.
+        /// </summary>
         static IEnumerator StandFacing(Vector3 target, float distance)
         {
-            Vector3 from = VRTestRig.Head.position - target; from.y = 0f;
-            if (from.sqrMagnitude < 1e-3f) from = Vector3.back;
-            Vector3 p = target + from.normalized * distance;
-            float floor = VRTestRig.FloorUnder(new Vector3(p.x, target.y + 0.5f, p.z));
-            if (float.IsNegativeInfinity(floor)) floor = VRTestRig.Body.transform.position.y;
-            yield return VRTestRig.StandAt(new Vector3(p.x, floor, p.z), -from);
+            Vector3 dir = VRTestRig.Head.position - target; dir.y = 0f;
+            if (dir.sqrMagnitude < 1e-3f) dir = Vector3.back;
+            dir.Normalize();
+            float ground = VRTestRig.Body.transform.position.y;
+            int solid = LayerMask.GetMask("Default", "Environment");
+            Vector3 best = target + dir * distance; best.y = ground;
+            for (int k = 0; k < 24; k++)
+            {
+                Vector3 d = Quaternion.Euler(0f, (k % 2 == 0 ? 1f : -1f) * ((k + 1) / 2) * 15f, 0f) * dir;
+                Vector3 p = target + d * distance;
+                float floor = VRTestRig.FloorUnder(new Vector3(p.x, target.y + 1.5f, p.z));
+                if (float.IsNegativeInfinity(floor) || Mathf.Abs(floor - ground) > 0.15f) continue;
+                p.y = floor;
+                if (Physics.CheckCapsule(p + Vector3.up * 0.4f, p + Vector3.up * 1.6f, 0.25f, solid, QueryTriggerInteraction.Ignore)) continue;
+                Vector3 eye = p + Vector3.up * 1.65f, to = target - eye;
+                if (Physics.Raycast(eye, to, to.magnitude - 0.3f, solid, QueryTriggerInteraction.Ignore)) continue;
+                best = p;
+                break;
+            }
+            Vector3 face = target - best; face.y = 0f;
+            yield return VRTestRig.StandAt(best, face);
             yield return VRTestRig.Wait(0.2f);
         }
 
@@ -496,6 +532,8 @@ namespace Project.Tests
                     t += Time.deltaTime;
                     yield return null;
                 }
+                if (fs.Sim.State(bin.FirstNode) == NodeState.Burning)
+                    Debug.Log($"[SIMHANDS] C: head {VRTestRig.Head.position:F2} fwd {VRTestRig.Head.forward:F2} bin {bin.transform.position:F2} hand {right.Tracked.position:F2} fwd {right.Tracked.forward:F2} nozzle {ext.Nozzle.position:F2} fwd {ext.Nozzle.forward:F2} charge {ext.Charge01:0.00} selected {VRSimulatorHands.Instance.RightSelected} intensity {fs.Sim.Intensity(bin.FirstNode):0.00} wet {ext.Pass.DischargeTime:0.0}s");
                 Assert.AreEqual(NodeState.Extinguished, fs.Sim.State(bin.FirstNode),
                     $"the simulator jet did not put out the bin (target {ext.HasTarget} aimH {ext.TargetAimHeight01:0.00} dist {ext.TargetDistance:0.0} flags {ext.Pass.Flags})");
                 for (float k = 0f; k < 3f && ext.Pass.DischargeTime < 2.3f; k += Time.deltaTime) { PointAt(fireBase); yield return null; }
@@ -571,6 +609,325 @@ namespace Project.Tests
             ExtinguisherDebugOverlay.Shown = false;
             yield return Tap(Key.Digit1);
             Assert.IsFalse(grips.Spread, "A/X again did not fold it back to one-hand width");
+        }
+
+        // ------------------------------------------------------------------ first-time player with the extinguisher
+
+        /// <summary>A grip that closed on nothing used to stay latched: the next G opened it instead of grabbing.</summary>
+        [UnityTest, Timeout(180000)]
+        public IEnumerator G_GripOnNothing_ThenOnTheExtinguisher_GrabsIt()
+        {
+            yield return LoadSim("F1", TrainingMode.Guided);
+            var ext = Water();
+            yield return VRTestRig.StandInFrontOf(ext.transform, 1.2f);
+            yield return Select(Handedness.Right);
+            PointScreen(new Vector2(Screen.width * 0.5f, Screen.height * 0.97f)); // up at the wall / ceiling
+            yield return VRTestRig.Wait(0.3f);
+            yield return Tap(Key.G);
+            yield return VRTestRig.Wait(0.6f);
+            Assert.IsFalse(ext.IsHeld);
+            PointAt(ext.GripPoint.position);
+            yield return VRTestRig.Wait(0.4f);
+            yield return Tap(Key.G);
+            yield return VRTestRig.Until(() => ext.IsHeld, 1.5f);
+            Assert.IsTrue(ext.IsHeld, "after a grip that missed, G on the extinguisher does not take it");
+        }
+
+        /// <summary>The colleague menu opened by itself in front of the extinguisher and took key 1 (the pin).</summary>
+        [UnityTest, Timeout(180000)]
+        public IEnumerator H_Pin_Key1_WorksNextToAColleague()
+        {
+            yield return LoadSim("F1", TrainingMode.Guided);
+            var ext = Water();
+            yield return VRTestRig.StandInFrontOf(ext.transform, 0.6f);
+            yield return GrabWithKeys(VRHand.Right, ext, ext.GripPoint);
+            yield return HoldOut(VRHand.Right, new Vector3(0.15f, -0.35f, 0.35f));
+            Project.AI.NpcAgent npc = null;
+            foreach (var a in Project.AI.EvacuationRegistry.All) if (a.Personality != Project.AI.NpcPersonality.Victim) { npc = a; break; }
+            Assert.IsNotNull(npc);
+            yield return StandFacing(npc.transform.position, 1.1f);
+            yield return VRTestRig.Wait(1f);
+            yield return Tap(Key.Digit1);
+            yield return VRTestRig.Wait(0.3f);
+            Assert.IsTrue(ext.PinPulled, "key 1 did not pull the pin next to a colleague");
+        }
+
+        /// <summary>No hand selected: look at the fire and hold F. The jet went where the resting hand pointed, over the fire.</summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator I_LookAtTheFire_HoldF_PutsItOut()
+        {
+            yield return LoadSim("F1", TrainingMode.Guided);
+            var bin = GameObject.Find("Fire_F1_WasteBin").GetComponent<FuelObject>();
+            var fs = FireSystem.Instance;
+            Time.timeScale = 4f;
+            yield return VRTestRig.Until(() => ScenarioRunner.Instance.Phase == ScenarioPhase.Running, 20f);
+            yield return VRTestRig.Until(() => fs.Sim.State(bin.FirstNode) == NodeState.Burning, 15f);
+            Time.timeScale = 1f;
+            var ext = Water();
+            yield return VRTestRig.StandInFrontOf(ext.transform, 0.6f);
+            yield return GrabWithKeys(VRHand.Right, ext, ext.GripPoint);
+            yield return HoldOut(VRHand.Right, new Vector3(0.15f, -0.3f, 0.35f));
+            yield return Tap(Key.Digit1);
+            Assert.IsTrue(ext.PinPulled);
+            yield return Tap(Key.Y); // back to the body: the mouse looks around
+            Assert.IsFalse(VRSimulatorHands.Instance.RightSelected);
+            Vector3 fireBase = bin.transform.position + Vector3.up * 0.15f;
+            yield return StandFacing(fireBase, 2.4f);
+            yield return Look(Mathf.Atan2(VRTestRig.Head.position.y - fireBase.y, 2.4f) * Mathf.Rad2Deg);
+            yield return VRTestRig.Wait(0.4f);
+            yield return Down(Key.F);
+            float t = 0f;
+            for (; t < 25f && fs.Sim.State(bin.FirstNode) == NodeState.Burning; t += Time.deltaTime) yield return null;
+            yield return Up(Key.F);
+            Debug.Log($"[SIMHANDS] looked at the fire: state {fs.Sim.State(bin.FirstNode)} after {t:0.0}s, target {ext.HasTarget} aimH {ext.TargetAimHeight01:0.00} nozzle {ext.Nozzle.forward}");
+            Assert.AreEqual(NodeState.Extinguished, fs.Sim.State(bin.FirstNode), "looking at the base of the fire and holding F does not put it out");
+        }
+
+        /// <summary>Held in the left hand, no hand selected: F went to the empty right hand.</summary>
+        [UnityTest, Timeout(180000)]
+        public IEnumerator J_HeldInTheLeftHand_NoHandSelected_FSqueezesItsLever()
+        {
+            yield return LoadSim("F1", TrainingMode.Guided);
+            var ext = Water();
+            yield return VRTestRig.StandInFrontOf(ext.transform, 0.6f);
+            yield return GrabWithKeys(VRHand.Left, ext, ext.GripPoint);
+            yield return HoldOut(VRHand.Left, new Vector3(-0.15f, -0.35f, 0.35f));
+            yield return Tap(Key.T); // back to the body
+            Assert.IsFalse(VRSimulatorHands.Instance.LeftSelected);
+            yield return Tap(Key.Digit1);
+            Assert.IsTrue(ext.PinPulled, "key 1 did not pull the pin of the extinguisher in the left hand");
+            yield return Down(Key.F);
+            yield return VRTestRig.Wait(0.4f);
+            Assert.IsTrue(ext.IsDischarging, "F does not squeeze the lever of the extinguisher in the left hand");
+            yield return Up(Key.F);
+            Assert.IsFalse(ext.IsDischarging);
+        }
+
+        /// <summary>
+        /// The guide card walks a beginner through the extinguisher: it names the real keys, one action at a time, and
+        /// follows what really happens (pin, too far, aim, squeeze). Screenshots of each state.
+        /// </summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator K_GuideCard_SaysTheNextActionAndItsKey()
+        {
+            yield return LoadSim("F1", TrainingMode.Guided);
+            var runner = ScenarioRunner.Instance;
+            var guide = Object.FindAnyObjectByType<Project.FS.Evaluation.GuideCard>();
+            Assert.IsNotNull(guide, "no guide card");
+            Time.timeScale = 4f;
+            yield return VRTestRig.Until(() => runner.Phase == ScenarioPhase.Running, 20f);
+            Time.timeScale = 1f;
+            yield return VRTestRig.Wait(1.2f);
+            Assert.IsTrue(guide.Visible, "guide card hidden while the exercise runs");
+            Assert.IsTrue(guide.DetailOpen, "a new step must explain itself");
+            Debug.Log("[GUIDE] start: [" + guide.KeyText + "] " + guide.ActionText + " way " + guide.Trail.Distance.ToString("0.0") + " m path " + guide.Trail.HasPath);
+            Assert.IsTrue(guide.Trail.HasPath, "no way on the floor to the alarm");
+            Assert.AreEqual(1f, guide.Trail.transform.lossyScale.x, 1e-3f, "the floor arrows are shrunk with the HUD sheet");
+            Vector3 way = Vector3.ProjectOnPlane(guide.Trail.Next - VRTestRig.Head.position, Vector3.up);
+            bool behind = Vector3.Angle(Vector3.ProjectOnPlane(VRTestRig.Head.forward, Vector3.up), way) > 65f;
+            Assert.AreEqual(ControlNames.For(behind ? GameControl.Look : GameControl.Move), guide.KeyText);
+            Debug.Log("[GUIDE] trail: drawn " + guide.Trail.Drawn + " head " + VRTestRig.Head.position.ToString("F2"));
+            Assert.Greater(guide.Trail.Drawn, 3, "no chevrons on the floor");
+            yield return ScenarioPlayTests.Shot("VR_Guide_1_Walk", VRTestRig.Origin.Camera);
+            yield return VRTestRig.StandAt(VRTestRig.Body.transform.position, way);
+            yield return VRTestRig.Wait(1f);
+            Assert.AreEqual(ControlNames.For(GameControl.Move), guide.KeyText, "facing the way: walk");
+            yield return ScenarioPlayTests.Shot("VR_Guide_1b_Arrows", VRTestRig.Origin.Camera);
+
+            // In front of the alarm: the key that breaks the glass; it does.
+            CallPoint cp = null; float bd = float.MaxValue;
+            foreach (var c in Object.FindObjectsByType<CallPoint>())
+            {
+                float d = (c.transform.position - VRTestRig.Head.position).sqrMagnitude;
+                if (d < bd) { bd = d; cp = c; }
+            }
+            yield return VRTestRig.StandInFrontOf(cp.transform, 1f);
+            yield return LookAt(cp.transform.position);
+            yield return VRTestRig.Wait(1f);
+            Debug.Log("[GUIDE] alarm: [" + guide.KeyText + "] " + guide.ActionText);
+            Assert.AreEqual("G", guide.KeyText);
+            yield return ScenarioPlayTests.Shot("VR_Guide_2_Alarm", VRTestRig.Origin.Camera);
+            // No hand selected: exactly what the card says, look at it and press G.
+            Assert.IsFalse(VRSimulatorHands.Instance.LeftSelected || VRSimulatorHands.Instance.RightSelected);
+            yield return Tap(Key.G);
+            yield return VRTestRig.Until(() => runner.IsDone(0), 3f);
+            Assert.IsTrue(runner.IsDone(0), "looking at the call point and pressing G does not raise the alarm");
+
+            var ext = Water();
+            yield return VRTestRig.StandInFrontOf(ext.transform, 1.1f);
+            yield return LookAt(ext.GetComponentInChildren<Collider>().bounds.center);
+            yield return VRTestRig.Wait(1f);
+            Debug.Log("[GUIDE] extinguisher: [" + guide.KeyText + "] " + guide.ActionText);
+            Assert.AreEqual("G", guide.KeyText);
+            yield return ScenarioPlayTests.Shot("VR_Guide_3_Take", VRTestRig.Origin.Camera);
+            yield return Tap(Key.G);
+            yield return VRTestRig.Until(() => ext.IsHeld, 2f);
+            Assert.IsTrue(ext.IsHeld, "looking at the extinguisher and pressing G does not take it");
+            yield return VRTestRig.Until(() => runner.IsDone(1), 3f);
+            yield return Look(0f);
+            yield return VRTestRig.Wait(0.6f);
+            yield return ScenarioPlayTests.Shot("VR_Guide_3b_Carried", VRTestRig.Origin.Camera);
+
+            // Pin still in: F says why nothing comes out and which key pulls it.
+            var bin = GameObject.Find("Fire_F1_WasteBin").GetComponent<FuelObject>();
+            yield return VRTestRig.Until(() => FireSystem.Instance.Sim.State(bin.FirstNode) == NodeState.Burning, 15f);
+            Vector3 fireBase = bin.transform.position + Vector3.up * 0.15f;
+            yield return StandFacing(fireBase, 2.4f);
+            yield return Look(Mathf.Atan2(VRTestRig.Head.position.y - fireBase.y, 2.4f) * Mathf.Rad2Deg);
+            yield return VRTestRig.Wait(0.5f);
+            Debug.Log("[GUIDE] pin: [" + guide.KeyText + "] " + guide.ActionText);
+            Assert.AreEqual("1", guide.KeyText);
+            Assert.IsTrue(guide.Current.coach);
+            yield return Hold(Key.F, 0.4f);
+            Assert.IsFalse(ext.IsDischarging);
+            yield return ScenarioPlayTests.Shot("VR_Guide_4_Pin", VRTestRig.Origin.Camera);
+            yield return Tap(Key.Digit1);
+            yield return VRTestRig.Wait(0.4f);
+            Assert.IsTrue(ext.PinPulled);
+            Debug.Log("[GUIDE] squeeze: [" + guide.KeyText + "] " + guide.ActionText);
+            Assert.AreEqual("F", guide.KeyText);
+            yield return Down(Key.F);
+            yield return VRTestRig.Wait(0.8f);
+            Debug.Log("[GUIDE] spraying: [" + guide.KeyText + "] " + guide.ActionText + " done " + guide.Current.done);
+            Assert.AreEqual(1 | 2 | 4, guide.Current.done & 7, "pin, aim and squeeze must be ticked");
+            yield return ScenarioPlayTests.Shot("VR_Guide_5_Spray", VRTestRig.Origin.Camera);
+            yield return VRTestRig.Until(() => runner.IsDone(2), 40f);
+            yield return Up(Key.F);
+            Assert.IsTrue(runner.IsDone(2), "the fire step is not done (fire " + FireSystem.Instance.Sim.State(bin.FirstNode) + ")");
+            yield return VRTestRig.Wait(0.8f);
+            yield return ScenarioPlayTests.Shot("VR_Guide_6_Next", VRTestRig.Origin.Camera);
+            // Looking down, the resting hand comes up in front of the card: the card is drawn over it.
+            yield return Look(38f);
+            yield return VRTestRig.Wait(1.2f);
+            yield return ScenarioPlayTests.Shot("VR_Guide_6b_OverHand", VRTestRig.Origin.Camera);
+            Assert.AreEqual((int)UnityEngine.Rendering.CompareFunction.Always, guide.Card.GetComponent<UnityEngine.UI.Image>().material.GetInt("unity_GUIZTestMode"), "the hands cover the card");
+        }
+
+        /// <summary>No hand selected, both ways through: G at a closed door with the extinguisher in hand opens the door and keeps it.</summary>
+        [UnityTest, Timeout(180000)]
+        public IEnumerator M_CarryingTheExtinguisher_GAtADoorOpensIt_KeepsTheExtinguisher()
+        {
+            yield return LoadSim("F1", TrainingMode.Guided);
+            var ext = Water();
+            yield return VRTestRig.StandInFrontOf(ext.transform, 1.1f);
+            yield return LookAt(ext.GetComponentInChildren<Collider>().bounds.center);
+            yield return Tap(Key.G);
+            yield return VRTestRig.Until(() => ext.IsHeld, 2f);
+            Assert.IsTrue(ext.IsHeld);
+            yield return Look(0f);
+            yield return VRTestRig.Wait(1f);
+            Vector3 v = VRTestRig.Origin.Camera.WorldToViewportPoint(ext.transform.position);
+            Debug.Log("[GUIDE] carried at viewport " + v.ToString("F2") + " hand " + InBody(VRHand.Right).ToString("F2"));
+            Assert.Greater(v.x, 0.6f, "the carried extinguisher hangs in the middle of the view");
+
+            FireDoor door = null; float bd = float.MaxValue;
+            foreach (var d in Object.FindObjectsByType<FireDoor>())
+            {
+                if (d.IsOpen || !d.isActiveAndEnabled) continue;
+                float k = (d.transform.position - ext.transform.position).sqrMagnitude;
+                if (k < bd) { bd = k; door = d; }
+            }
+            Assert.IsNotNull(door);
+            Vector3 leaf = door.GetComponentInChildren<Collider>().bounds.center;
+            yield return StandFacing(leaf, 1.3f);
+            yield return LookAt(leaf);
+            yield return VRTestRig.Wait(0.4f);
+            Assert.AreEqual(door, VRSimulatorHands.Instance.LookItem, "not looking at the door");
+            yield return Tap(Key.G);
+            yield return VRTestRig.Until(() => door.IsOpen, 1.5f);
+            Assert.IsTrue(door.IsOpen, "G does not open the door looked at");
+            Assert.IsTrue(ext.IsHeld, "opening the door dropped the extinguisher");
+            // Turned away, looking at the floor: G puts it down.
+            Vector3 away = VRTestRig.Body.transform.position - leaf; away.y = 0f;
+            yield return VRTestRig.StandAt(VRTestRig.Body.transform.position, away);
+            yield return Look(50f);
+            yield return VRTestRig.Wait(0.8f);
+            Debug.Log("[GUIDE] looks at " + (VRSimulatorHands.Instance.LookItem != null ? VRSimulatorHands.Instance.LookItem.name : "nothing"));
+            Assert.IsTrue(ext.IsHeld, "turning round dropped the extinguisher");
+            yield return Tap(Key.G);
+            yield return VRTestRig.Until(() => !ext.IsHeld, 1.5f);
+            Assert.IsFalse(ext.IsHeld, "G does not put the extinguisher down");
+        }
+
+        /// <summary>Kitchen exercise with looks and G only (gas lever, blanket, main switch): what the card asks for works.</summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator N_Kitchen_LookAndG_GasBlanketPower()
+        {
+            yield return LoadSim("F2", TrainingMode.Guided);
+            var runner = ScenarioRunner.Instance;
+            var guide = Object.FindAnyObjectByType<Project.FS.Evaluation.GuideCard>();
+            Time.timeScale = 4f;
+            yield return VRTestRig.Until(() => runner.Phase == ScenarioPhase.Running, 20f);
+            Time.timeScale = 1f;
+            yield return LookAndG(Object.FindAnyObjectByType<CallPoint>().transform, 1f);
+            yield return VRTestRig.Until(() => runner.IsDone(0), 3f);
+            Assert.IsTrue(runner.IsDone(0), "alarm");
+
+            var valve = Object.FindAnyObjectByType<GasValve>();
+            yield return LookAndG(valve.transform, 1f);
+            Assert.IsTrue(valve.IsClosed, "looking at the gas lever and pressing G does not shut the gas");
+            yield return VRTestRig.Until(() => runner.IsDone(1), 3f);
+            Assert.IsTrue(runner.IsDone(1), "gas");
+
+            var pan = GameObject.Find("Fire_F2_FryingPan").GetComponent<FuelObject>();
+            yield return VRTestRig.Until(() => FireSystem.Instance.Sim.State(pan.FirstNode) == NodeState.Burning, 20f);
+            var blanket = Object.FindAnyObjectByType<FireBlanket>();
+            yield return LookAndG(blanket.transform, 1f);
+            yield return VRTestRig.Until(() => blanket.IsHeld, 2f);
+            Assert.IsTrue(blanket.IsHeld, "looking at the blanket and pressing G does not take it");
+            yield return StandFacing(pan.transform.position, 0.9f);
+            yield return LookAt(pan.transform.position);
+            yield return VRTestRig.Wait(1f);
+            Debug.Log("[GUIDE] blanket: [" + guide.KeyText + "] " + guide.ActionText);
+            yield return ScenarioPlayTests.Shot("VR_Guide_7_Blanket", VRTestRig.Origin.Camera);
+            yield return Tap(Key.G);
+            yield return VRTestRig.Until(() => runner.IsDone(2), 3f);
+            Assert.IsTrue(blanket.IsSmothering && runner.IsDone(2), "letting go of the blanket at the pan does not cover it");
+            yield return VRTestRig.Until(() => runner.IsDone(3), 60f);
+            Assert.IsTrue(runner.IsDone(3), "the pan does not go out under the blanket");
+
+            var sw = GameObject.FindObjectsByType<PowerIsolator>();
+            Assert.Greater(sw.Length, 0);
+            foreach (var s in sw)
+            {
+                if (runner.IsDone(4)) break;
+                yield return LookAndG(s.transform, 1f);
+                yield return VRTestRig.Wait(0.6f);
+            }
+            Assert.IsTrue(runner.IsDone(4), "looking at the main switch and pressing G does not cut the power");
+        }
+
+        IEnumerator LookAndG(Transform item, float distance)
+        {
+            yield return VRTestRig.StandInFrontOf(item, distance);
+            var col = item.GetComponentInChildren<Collider>();
+            yield return LookAt(col != null ? col.bounds.center : item.position);
+            yield return VRTestRig.Wait(0.3f);
+            var sim = VRSimulatorHands.Instance;
+            Debug.Log("[GUIDE] look + G at " + item.name + ": sees " + (sim.LookItem != null ? sim.LookItem.name : "nothing") + " at " + sim.LookDistance.ToString("0.00") + " m");
+            yield return Tap(Key.G);
+            yield return VRTestRig.Wait(0.4f);
+        }
+
+        /// <summary>A beginner who takes minutes to find the extinguisher still finds a fire to put out (Guided mode).</summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator L_Guided_TheFireWaitsForTheTrainee()
+        {
+            yield return LoadSim("F1", TrainingMode.Guided);
+            var runner = ScenarioRunner.Instance;
+            var bin = GameObject.Find("Fire_F1_WasteBin").GetComponent<FuelObject>();
+            var fs = FireSystem.Instance;
+            Time.timeScale = 8f;
+            yield return VRTestRig.Until(() => runner.Phase == ScenarioPhase.Running, 20f);
+            yield return VRTestRig.Until(() => fs.Sim.State(bin.FirstNode) == NodeState.Burning, 15f);
+            float t0 = Time.time;
+            yield return VRTestRig.Until(() => Time.time - t0 > 240f, 260f);
+            Time.timeScale = 1f;
+            Debug.Log($"[GUIDE] after {Time.time - t0:0} s: fire {fs.Sim.State(bin.FirstNode)} intensity {fs.Sim.Intensity(bin.FirstNode):0.00}, burning nodes {fs.Sim.BurningCount}, phase {runner.Phase}");
+            Assert.AreEqual(NodeState.Burning, fs.Sim.State(bin.FirstNode), "the fire went out by itself");
+            Assert.AreEqual(ScenarioPhase.Running, runner.Phase, "the exercise ended by itself");
+            Assert.IsFalse(runner.IsMissed(2), "the fire step was closed");
+            Assert.LessOrEqual(fs.Sim.BurningCount, bin.NodeCount, "the waiting fire spread");
         }
 
         // ------------------------------------------------------------------ (e) no ghost hand

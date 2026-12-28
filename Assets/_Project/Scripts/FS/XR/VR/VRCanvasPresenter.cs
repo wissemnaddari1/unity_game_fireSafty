@@ -9,7 +9,7 @@ namespace Project.FS.XR
     /// VR presentation of the screen-space UI (an overlay canvas is invisible in a headset). In VR every overlay
     /// canvas becomes a world-space sheet: the HUD (subtitles, toasts, first-aid prompts / dialogs, heat warning) a
     /// head-follow sheet that lags behind the gaze; the main menu and demo overlay a diegetic panel standing in front
-    /// of the player; report, intro (briefing) and death panels are moved onto a world panel placed in front of the
+    /// of the player; report and intro (briefing) panels are moved onto a world panel placed in front of the
     /// player when they appear. HUD widgets the wrist already shows (objective, timer, health, map, key hints) and the
     /// desktop crosshair are hidden. Every uGUI button gets a finger / ray proxy (<see cref="VRUIButtonProxy"/>).
     /// Back on Desktop everything is restored exactly.
@@ -19,14 +19,15 @@ namespace Project.FS.XR
     {
         public enum Role { HeadSheet, Diegetic }
 
-        struct Spec { public Role role; public float distance, width, drop; }
+        struct Spec { public Role role; public float distance, width, drop; /* follows the head up and down, and comes nearer in front of a wall */ public bool tilt; }
 
         /// <summary>Canvas name → how it is shown in VR (unknown overlay canvases: head sheet).</summary>
         static readonly Dictionary<string, Spec> s_Specs = new Dictionary<string, Spec>
         {
             { "HUD_Screen", new Spec { role = Role.HeadSheet, distance = 1.5f, width = 1.5f, drop = 0.08f } },
+            { "HUD_Guide", new Spec { role = Role.HeadSheet, distance = 1.4f, width = 2.2f, drop = 0.03f, tilt = true } },
             { "HUD_FirstAid", new Spec { role = Role.HeadSheet, distance = 1.45f, width = 1.45f, drop = 0.1f } },
-            // Behind the world panel (1.6 m): the death fade darkens the world, never the death panel.
+            // Behind the world panel (1.6 m): the damage vignette never covers the report.
             { "HUD_Health", new Spec { role = Role.HeadSheet, distance = 2.4f, width = 2.4f, drop = 0.08f } },
             { "DemoOverlay", new Spec { role = Role.HeadSheet, distance = 1.6f, width = 1.6f, drop = 0.05f } },
             { "MainMenu", new Spec { role = Role.Diegetic, distance = 1.4f, width = 1.8f, drop = 0.2f } },
@@ -36,11 +37,10 @@ namespace Project.FS.XR
         public static readonly string[] Hidden = { "Crosshair", "Keys", "Objective", "Timer", "Health", "HealthBar", "Map", "Tooltip" };
 
         /// <summary>Full-screen effects scaled up so they still fill the view from the sheet.</summary>
-        static readonly string[] Overfill = { "DamageVignette", "DeathFade" };
+        static readonly string[] Overfill = { "DamageVignette" };
 
         /// <summary>Panels that leave the head sheet for a world panel placed in front of the player when shown.</summary>
-        // DeathFade is the death screen's opaque backing (on desktop it blacks out the report underneath).
-        public static readonly string[] WorldPanels = { "Report", "Briefing", "DeathFade", "DeathPanel" };
+        public static readonly string[] WorldPanels = { "Report", "Briefing" };
 
         const float RefWidth = 1920f, RefHeight = 1080f;
 
@@ -60,14 +60,16 @@ namespace Project.FS.XR
             public GameObject board;
             public Component rayCaster;
             public bool placed;
+            public float pitch, near = 1f;
             public float since;
         }
 
         static VRCanvasPresenter s_Instance;
         readonly Dictionary<Canvas, Converted> _done = new Dictionary<Canvas, Converted>();
         readonly List<Canvas> _scratch = new List<Canvas>();
-        Canvas _world;          // the world panel (report, briefing, death)
+        Canvas _world;          // the world panel (report, briefing)
         bool _worldWasVisible;
+        Transform _worldShown;
         float _nextScan;
 
         public static VRCanvasPresenter Instance => s_Instance;
@@ -198,8 +200,7 @@ namespace Project.FS.XR
             EnsureWorld();
             from.moved.Add((panel, panel.parent, panel.GetSiblingIndex()));
             panel.SetParent(_world.transform, false);
-            // Keep the source canvases' draw order (death screen over the report), then the order inside a canvas
-            // (panels are moved in hierarchy order, so the move sequence keeps the fade under its panel).
+            // Keep the source canvases' draw order, then the order inside a canvas (panels are moved in hierarchy order).
             _order[panel] = from.canvas.sortingOrder * 10000 + (_moveSeq++);
             SortWorld();
         }
@@ -258,8 +259,11 @@ namespace Project.FS.XR
             if (ui >= 0) go.layer = ui;
             var rt = (RectTransform)go.transform;
             rt.sizeDelta = new Vector2(RefWidth, RefHeight);
-            rt.localScale = Vector3.one * (1.9f / RefWidth);
+            rt.localScale = Vector3.one * (WorldWidth / RefWidth);
         }
+
+        /// <summary>Report and briefing sheet: large enough to read its lists from where the player stands (~65° wide, the sheet itself ~50°).</summary>
+        const float WorldWidth = 2.15f, WorldDistance = 1.35f;
 
         // ------------------------------------------------------------------ placement
 
@@ -275,6 +279,7 @@ namespace Project.FS.XR
                 c.placed = true;
                 return;
             }
+            if (c.spec.tilt) { PlaceTilted(c, head, fwd); return; }
             Vector3 want = head.position + fwd * c.spec.distance - Vector3.up * c.spec.drop;
             // A diegetic panel is stood once, in front of the player (re-stood during its first second, while the
             // headset pose settles); a head sheet follows.
@@ -299,23 +304,67 @@ namespace Project.FS.XR
             rt.rotation = Quaternion.LookRotation(rt.position - head.position, Vector3.up);
         }
 
+        /// <summary>
+        /// The guide sheet: like the others, but it also follows the look up and down (its card stays readable while
+        /// looking at the base of a fire) and it comes nearer, at the same apparent size, when a wall is in front.
+        /// </summary>
+        static void PlaceTilted(Converted c, Transform head, Vector3 fwd)
+        {
+            var rt = c.canvas.transform;
+            float dt = Time.unscaledDeltaTime;
+            float pitch = Mathf.Clamp(Mathf.DeltaAngle(0f, head.eulerAngles.x), -30f, 50f);
+            Vector3 cur = c.placed ? Vector3.ProjectOnPlane(rt.position - head.position, Vector3.up) : fwd;
+            if (cur.sqrMagnitude < 1e-4f || Vector3.Angle(cur, fwd) > 100f) { cur = fwd; c.pitch = pitch; }
+            if (!c.placed) c.pitch = pitch;
+            cur.Normalize();
+            float yawOff = Vector3.Angle(cur, fwd), pitchOff = Mathf.Abs(pitch - c.pitch);
+            Vector3 dir = Vector3.Slerp(cur, fwd, 1f - Mathf.Exp(-(yawOff > 14f ? 5f : 1f) * dt));
+            c.pitch = Mathf.Lerp(c.pitch, pitch, 1f - Mathf.Exp(-(pitchOff > 9f ? 5f : 1f) * dt));
+            Vector3 look = Quaternion.AngleAxis(c.pitch, Vector3.Cross(Vector3.up, dir)) * dir;
+            // The card is in the upper middle of the sheet: none of its corners may enter a wall.
+            Quaternion face = Quaternion.LookRotation(look, Vector3.up);
+            float near = 1f;
+            int mask = LayerMask.GetMask("Default", "Environment");
+            for (int i = 0; i < 6; i++)
+            {
+                float x = (i % 3 - 1) * 0.23f * c.spec.width, y = (i < 3 ? 0.28f : 0.1f) * c.spec.width;
+                Vector3 to = look * c.spec.distance - Vector3.up * c.spec.drop + face * new Vector3(x, y, 0f);
+                float full = to.magnitude;
+                if (Physics.Raycast(head.position, to, out var hit, full + 0.08f, mask, QueryTriggerInteraction.Ignore))
+                    near = Mathf.Min(near, (hit.distance - 0.08f) / full);
+            }
+            near = Mathf.Max(near, 0.3f);
+            c.near = !c.placed || near < c.near ? near : Mathf.Lerp(c.near, near, 1f - Mathf.Exp(-3f * dt));
+            c.placed = true;
+            rt.position = head.position + look * (c.spec.distance * c.near) - Vector3.up * (c.spec.drop * c.near);
+            rt.rotation = Quaternion.LookRotation(rt.position - head.position, Vector3.up);
+            rt.localScale = Vector3.one * (c.spec.width / RefWidth * c.near);
+        }
+
         void UpdateWorldPanel(Transform head)
         {
             if (_world == null) return;
             SortWorld();
-            bool visible = false;
-            // A backing (the death fade, alpha 0 all game long) only shows with its panel: it never places the world panel.
-            foreach (Transform t in _world.transform) if (t.gameObject.activeSelf && t.name != "DeathFade") { visible = true; break; }
-            if (visible && !_worldWasVisible)
+            Transform shown = null;
+            foreach (Transform t in _world.transform) if (t.gameObject.activeSelf) shown = t; // the last one is on top
+            bool visible = shown != null;
+            // Another panel (the report after the briefing) comes up where the player is now, not where the first one was.
+            if (visible && (!_worldWasVisible || shown != _worldShown))
             {
                 // Appears: stand it in front of the player, at eye height, facing them (then it stays there).
                 Vector3 fwd = Vector3.ProjectOnPlane(head.forward, Vector3.up);
                 if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
                 fwd.Normalize();
-                _world.transform.position = head.position + fwd * 1.6f - Vector3.up * 0.1f;
+                // In front of a wall: nearer and smaller, so it looks the same and is not inside the wall.
+                float k = 1f;
+                if (Physics.Raycast(head.position, fwd, out var wall, WorldDistance + 0.1f, LayerMask.GetMask("Default", "Environment"), QueryTriggerInteraction.Ignore))
+                    k = Mathf.Clamp((wall.distance - 0.1f) / WorldDistance, 0.4f, 1f);
+                _world.transform.localScale = Vector3.one * (WorldWidth / RefWidth * k);
+                _world.transform.position = head.position + (fwd * WorldDistance - Vector3.up * 0.1f) * k;
                 _world.transform.rotation = Quaternion.LookRotation(fwd, Vector3.up);
             }
             _worldWasVisible = visible;
+            _worldShown = shown;
         }
 
         // ------------------------------------------------------------------ restore (back to Desktop)

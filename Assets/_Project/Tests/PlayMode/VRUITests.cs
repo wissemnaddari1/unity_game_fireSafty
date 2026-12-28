@@ -94,39 +94,29 @@ namespace Project.Tests
         }
 
         [UnityTest, Timeout(180000)]
-        public IEnumerator Death_PanelStandsInTheWorld_RetryByFingertip()
+        public IEnumerator Report_StandsInTheWorld_RetryByFingertip()
         {
             yield return VRTestRig.Load("F1", TrainingMode.Evaluation);
             var r = ScenarioRunner.Instance;
             Time.timeScale = 4f;
             yield return VRTestRig.Until(() => r.Phase == ScenarioPhase.Running, 20f);
-            var bin = GameObject.Find("Fire_F1_WasteBin").GetComponent<FuelObject>();
-            yield return VRTestRig.Until(() => FireSystem.Instance.Sim.State(bin.FirstNode) == NodeState.Burning, 15f);
             Time.timeScale = 1f;
-            Vector3 p = bin.transform.position; p.y = VRTestRig.Body.transform.position.y;
-            var hp = PlayerHealth.Instance;
-            for (float t = 0f; t < 25f && !hp.IsDead; t += Time.deltaTime)
-            {
-                PlayerModeController.Instance.Warp(p + Vector3.right * 0.25f, 270f);
-                yield return null;
-            }
-            Assert.IsTrue(hp.IsDead, "the flames must kill in VR too (health " + hp.Health + ")");
-            yield return new WaitForSecondsRealtime(2.5f);
+            r.Stop("test");
+            yield return new WaitForSecondsRealtime(1f);
             var presenter = VRCanvasPresenter.Instance;
             Assert.IsNotNull(presenter.WorldPanel, "no VR world panel");
-            var death = presenter.WorldPanel.transform.Find("DeathPanel");
-            Assert.IsNotNull(death, "death panel not moved to the world panel");
-            Assert.IsTrue(death.gameObject.activeInHierarchy, "death panel hidden");
-            Assert.Greater(InFront(presenter.WorldPanel.transform), 0.8f, "death panel not in front of the player");
-            yield return ScenarioPlayTests.Shot("VR_Death");
-            Button retry = death.Find("Retry").GetComponent<Button>();
+            var report = presenter.WorldPanel.transform.Find("Report");
+            Assert.IsNotNull(report, "report not moved to the world panel");
+            Assert.IsTrue(report.gameObject.activeInHierarchy, "report hidden");
+            Assert.Greater(InFront(presenter.WorldPanel.transform), 0.8f, "report not in front of the player");
+            yield return ScenarioPlayTests.Shot("VR_Report");
+            Button retry = report.Find("Retry").GetComponent<Button>();
             VRUIButtonProxy proxy = null;
             yield return VRTestRig.Until(() => (proxy = VRUIButtonProxy.For(retry)) != null, 2f);
             Assert.IsNotNull(proxy, "no finger proxy on Retry");
             yield return Poke(VRHand.Right, proxy.Poke);
             yield return null; yield return null;
             Assert.AreNotSame(r, ScenarioRunner.Instance, "Retry did not reload the level");
-            Assert.IsFalse(PlayerHealth.Instance.IsDead);
             Assert.IsTrue(PlayerLocator.IsVR, "the reload must stay in VR");
         }
 

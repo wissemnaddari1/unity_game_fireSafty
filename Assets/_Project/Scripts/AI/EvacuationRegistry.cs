@@ -21,6 +21,9 @@ namespace Project.AI
         public static void Register(NpcAgent a) { if (!s_All.Contains(a)) s_All.Add(a); }
         public static void Unregister(NpcAgent a) => s_All.Remove(a);
 
+        /// <summary>A number of their own for everybody (standing place at the assembly point).</summary>
+        public static int IndexOf(NpcAgent a) => System.Math.Max(0, s_All.IndexOf(a));
+
         public static int CountAtAssembly()
         {
             int n = 0;

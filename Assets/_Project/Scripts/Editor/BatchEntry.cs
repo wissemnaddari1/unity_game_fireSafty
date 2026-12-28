@@ -26,6 +26,18 @@ namespace Project.EditorTools
         /// <summary>VR conversion: rebuild the player rig (XR Origin, hands, grounding) and re-seat it in the game scene.</summary>
         public static void BuildVR() => Run(PlayerRigBuilder.BuildAndRefreshScene);
 
+        /// <summary>Burning debris on the evacuation routes: piece prefabs + spots, added to the existing building scene.</summary>
+        public static void BuildObstacles() => Run(ObstacleBuilder.BuildAndRefreshScene);
+
+        /// <summary>Floating items, wall items, walkable floor and debris spots in the saved building (nothing else is rebuilt).</summary>
+        public static void RepairWorld() => Run(PropSupport.RepairScene);
+
+        /// <summary>Cuts the façade band out of the outside doorways in the saved building (nothing else is touched).</summary>
+        public static void OpenDoorways() => Run(PropSupport.OpenDoorways);
+
+        /// <summary>Lists what is held by nothing (no wall, table, floor or ceiling).</summary>
+        public static void ReportHanging() => Run(PropSupport.ReportHanging);
+
         /// <summary>All builders of every finished phase, in dependency order.</summary>
         public static void BuildAll() => Run(BuildEverything);
 

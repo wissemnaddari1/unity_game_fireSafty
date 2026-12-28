@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using Project.Core;
+using Project.Fire;
+using Project.FS.Environment;
 using Project.FS.XR;
 using TMPro;
 using UnityEngine;
@@ -230,10 +232,23 @@ namespace Project.AI
 
         // ------------------------------------------------------------------ update
 
+        const float FightRange = 5f;
+
+        static bool HandsBusy()
+        {
+            foreach (var h in VRHand.Both) if (h != null && h.Holds) return true;
+            return false;
+        }
+
         NpcInteraction Nearby()
         {
             var head = PlayerLocator.Head;
             if (head == null) return null;
+            // Hands full with fallen debris: a colleague waiting beside it does not pop the menu up in front of it (the ray still opens it).
+            if (DebrisSpot.NearestBlocking(head.position, 3.2f) != null) return null;
+            // An item in hand and a fire close by: the menu would open over the fire and take the keys (the ray still opens it).
+            var fire = FireSystem.Instance;
+            if (HandsBusy() && fire != null && fire.NearestBurningNode(head.position, FightRange) >= 0) return null;
             NpcInteraction best = null; float bd = float.MaxValue;
             foreach (var n in _npcs)
             {

@@ -135,6 +135,54 @@ namespace Project.Tests
             Assert.IsTrue(cp.Activated, "punch did not break the glass (hand speed " + left.Velocity.magnitude.ToString("F2") + ")");
         }
 
+        /// <summary>Walking or running up to a call point with a hand held out is not a punch; the arm's own speed still is.</summary>
+        [UnityTest]
+        public IEnumerator CallPoint_RunningIntoItWithAHandOut_IsNotAPunch()
+        {
+            yield return VRTestRig.Load("F1", TrainingMode.Evaluation);
+            yield return Settle();
+            var cp = Object.FindAnyObjectByType<CallPoint>();
+            yield return VRTestRig.StandInFrontOf(cp.transform, 1.6f);
+            var body = VRTestRig.Body;
+            Vector3 c = cp.GetComponentInChildren<Collider>().bounds.center;
+            Vector3 into = c - VRTestRig.Head.position; into.y = 0f; into.Normalize();
+            var left = VRHand.Left;
+            left.GripOverride = 1f;
+            left.PokeInteractor.enabled = false; // the fist only, no fingertip
+            foreach (float speed in new[] { 2.5f, 4f })
+            {
+                Vector3 start = body.transform.position;
+                left.Tracked.SetPositionAndRotation(c - into * 1f, Quaternion.LookRotation(into));
+                left.SnapToTracked();
+                yield return VRTestRig.Wait(0.2f);
+                float gone = 0f;
+                while (gone < 1.02f)
+                {
+                    float step = Mathf.Min(speed * Time.deltaTime, 0.1f);
+                    body.transform.position += into * step; // the stick moves the rig: head and hands together
+                    gone += step;
+                    yield return null;
+                    Assert.IsFalse(cp.Activated, "moving at " + speed + " m/s with a hand out broke the glass");
+                }
+                Assert.Less(Vector3.Distance(left.transform.position, c), 0.2f, "the hand never reached the call point");
+                yield return VRTestRig.Wait(0.2f);
+                Assert.IsFalse(cp.Activated, "broken after stopping (" + speed + " m/s)");
+                body.transform.position = start;
+                yield return VRTestRig.Wait(0.2f);
+            }
+            // Same fist, standing still, the arm at 3 m/s: a punch.
+            body.transform.position += into * 0.8f;
+            left.Tracked.SetPositionAndRotation(c - into * 0.35f, Quaternion.LookRotation(into));
+            left.SnapToTracked();
+            yield return VRTestRig.Wait(0.2f);
+            for (float d = 0.35f; d > -0.02f && !cp.Activated; d -= Mathf.Min(3f * Time.deltaTime, 0.05f))
+            {
+                left.Tracked.position = c - into * d;
+                yield return null;
+            }
+            Assert.IsTrue(cp.Activated, "a real punch no longer breaks the glass");
+        }
+
         // ------------------------------------------------------------------ extinguisher PASS
 
         static Extinguisher Water()

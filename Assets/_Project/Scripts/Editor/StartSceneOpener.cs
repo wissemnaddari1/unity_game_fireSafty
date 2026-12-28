@@ -11,9 +11,10 @@ namespace Project.EditorTools
     /// When the Editor starts on an empty "Untitled" scene (fresh clone, no last-opened scene), open the game's
     /// main menu instead, so Play starts the campaign. Also drops build-list entries whose scene file is gone
     /// (the template's SampleScene). Never touches a scene the user saved or edited.
+    /// Pressing Play on such an empty scene starts the main menu as well (there is nothing else to play in it).
     /// </summary>
     [InitializeOnLoad]
-    static class StartSceneOpener
+    public static class StartSceneOpener
     {
         public const string MainMenuPath = "Assets/_Project/Scenes/MainMenu.unity";
         public const string FireBuildingPath = "Assets/_Project/Scenes/FireBuilding.unity";
@@ -21,19 +22,40 @@ namespace Project.EditorTools
 
         static StartSceneOpener()
         {
-            if (Application.isBatchMode || SessionState.GetBool(SessionKey, false)) return;
-            SessionState.SetBool(SessionKey, true);
-            EditorApplication.delayCall += Check;
+            if (Application.isBatchMode) return;
+            EditorApplication.playModeStateChanged += OnPlayMode;
+            if (!SessionState.GetBool(SessionKey, false)) EditorApplication.delayCall += Check;
+        }
+
+        static void OnPlayMode(PlayModeStateChange change)
+        {
+            if (change == PlayModeStateChange.EnteredEditMode && !SessionState.GetBool(SessionKey, false)) EditorApplication.delayCall += Check;
+            if (change != PlayModeStateChange.ExitingEditMode || SceneManager.sceneCount != 1 || !IsEmptyUntitled(SceneManager.GetActiveScene()) || !File.Exists(MainMenuPath)) return;
+            EditorApplication.isPlaying = false;
+            EditorApplication.delayCall += () =>
+            {
+                if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+                OpenMainMenu();
+                EditorApplication.isPlaying = true;
+            };
+        }
+
+        static void OpenMainMenu()
+        {
+            EditorSceneManager.OpenScene(MainMenuPath, OpenSceneMode.Single);
+            Debug.Log("[Project] Opened Scenes/MainMenu. Press Play to start (Tools > Demo > Jump to Level N for a level).");
         }
 
         static void Check()
         {
-            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+            if (EditorApplication.isPlayingOrWillChangePlaymode) return; // again once Play stops
+            // Marked as done here, not when it is scheduled: scripts compiled during startup reload the domain, which
+            // drops the scheduled call, and the empty scene stayed open for the whole session.
+            SessionState.SetBool(SessionKey, true);
             CleanBuildList();
             if (SceneManager.sceneCount != 1 || !IsEmptyUntitled(SceneManager.GetActiveScene())) return;
             if (!File.Exists(MainMenuPath)) return;
-            EditorSceneManager.OpenScene(MainMenuPath, OpenSceneMode.Single);
-            Debug.Log("[Project] Opened Scenes/MainMenu. Press Play to start (Tools > Demo > Jump to Level N for a level).");
+            OpenMainMenu();
         }
 
         /// <summary>Unsaved scene holding nothing but the default camera / light.</summary>

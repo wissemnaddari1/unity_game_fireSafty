@@ -76,6 +76,8 @@ namespace Project.FS.XR
         public Vector3 PalmPosition => transform.position;
         /// <summary>Back of the hand direction (world): the hot-door check uses the back of the hand.</summary>
         public Vector3 BackOfHand => poser != null && poser.Frame != null ? poser.Frame.up : transform.up;
+        /// <summary>Something is in this hand.</summary>
+        public bool Holds => grabInteractor != null && grabInteractor.hasSelection;
         public IXRSelectInteractable Held => grabInteractor != null && grabInteractor.hasSelection ? grabInteractor.interactablesSelected[0] : null;
         /// <summary>Test override of the grip / trigger values (negative = read the controller).</summary>
         public float GripOverride { get; set; } = -1f;
@@ -282,7 +284,15 @@ namespace Project.FS.XR
         const float VelocityWindow = 0.08f;
         readonly Vector3[] _pos = new Vector3[24];
         readonly Vector3[] _tpos = new Vector3[24];
-        Vector3 _trackedVelocity;
+        readonly Vector3[] _epos = new Vector3[24];
+        Vector3 _trackedVelocity, _walkVelocity, _lastEyes;
+
+        /// <summary>Where the body stands (the eyes, horizontally): it moves when the player walks, not when the arm does.</summary>
+        static Vector3 Eyes()
+        {
+            var head = PlayerLocator.Head;
+            return head != null ? new Vector3(head.position.x, 0f, head.position.z) : Vector3.zero;
+        }
 
         /// <summary>
         /// The controller's speed relative to the player's rig (what the arm did): not the physical hand that may rub
@@ -292,7 +302,17 @@ namespace Project.FS.XR
         readonly float[] _time = new float[24];
         int _head, _samples;
 
-        Vector3 TrackedLocal() => tracked == null ? transform.position : tracked.parent != null ? tracked.parent.InverseTransformPoint(tracked.position) : tracked.position;
+        /// <summary>
+        /// The controller in the rig's space. The simulator walks by moving the headset and both controllers through that
+        /// space: there the walk is taken out, so an item let go while running is dropped, not thrown.
+        /// </summary>
+        Vector3 TrackedLocal()
+        {
+            if (tracked == null) return transform.position;
+            Vector3 p = PlayerModeController.SimulatorActive ? tracked.position - Eyes() : tracked.position;
+            return tracked.parent == null ? p
+                : PlayerModeController.SimulatorActive ? tracked.parent.InverseTransformVector(p) : tracked.parent.InverseTransformPoint(p);
+        }
 
         void SampleVelocity()
         {
@@ -301,11 +321,11 @@ namespace Project.FS.XR
             if (_samples == 0 || now - _time[last] >= 0.005f)
             {
                 _pos[_head] = transform.position; _time[_head] = now;
-                _tpos[_head] = TrackedLocal();
+                _tpos[_head] = TrackedLocal(); _epos[_head] = Eyes();
                 _head = (_head + 1) % _pos.Length;
                 if (_samples < _pos.Length) _samples++;
             }
-            else { _pos[last] = transform.position; _tpos[last] = TrackedLocal(); } // newest sample tracks the hand within the 5 ms slot
+            else { _pos[last] = transform.position; _tpos[last] = TrackedLocal(); _epos[last] = Eyes(); } // newest sample tracks the hand within the 5 ms slot
             int newest = (_head + _pos.Length - 1) % _pos.Length, oldest = newest;
             for (int k = 1; k < _samples; k++)
             {
@@ -315,6 +335,7 @@ namespace Project.FS.XR
             }
             float span = now - _time[oldest];
             _velocity = span > 1e-4f ? (_pos[newest] - _pos[oldest]) / span : Vector3.zero;
+            _walkVelocity = span > 1e-4f ? (_epos[newest] - _epos[oldest]) / span : Vector3.zero;
             Vector3 local = span > 1e-4f ? (_tpos[newest] - _tpos[oldest]) / span : Vector3.zero;
             _trackedVelocity = tracked != null && tracked.parent != null ? tracked.parent.TransformVector(local) : local;
         }
@@ -326,7 +347,7 @@ namespace Project.FS.XR
             SampleVelocity();
             _lastPos = transform.position;
             if (_punchCooldown > 0f) _punchCooldown -= dt;
-            if (tracked != null) _lastTracked = tracked.position;
+            if (tracked != null) { _lastTracked = tracked.position; _lastEyes = Eyes(); }
             UpdateFingers(dt);
             HideNearFace();
             if (_pokeDot != null)
@@ -336,7 +357,8 @@ namespace Project.FS.XR
             }
         }
 
-        void OnTriggerEnter(Collider other) => TryPunch(other, _velocity.magnitude);
+        // Walking (or running) with a hand held out is not a punch: only the arm's own speed counts.
+        void OnTriggerEnter(Collider other) => TryPunch(other, (_velocity - _walkVelocity).magnitude);
 
         /// <summary>A fist (or slap) hitting a punchable control (call point glass) fast enough presses it.</summary>
         void TryPunch(Collider other, float speed)
@@ -396,7 +418,7 @@ namespace Project.FS.XR
             _blocked = best < dist - 1e-4f;
             // The physical hand stops on the surface: the controller's own speed into it decides a punch.
             if (_blocked && _blocker != null && Time.deltaTime > 1e-5f)
-                TryPunch(_blocker, Vector3.Dot((to - _lastTracked) / Time.deltaTime, d / dist));
+                TryPunch(_blocker, Vector3.Dot((to - _lastTracked - (Eyes() - _lastEyes)) / Time.deltaTime, d / dist));
             transform.SetPositionAndRotation(from + d / dist * Mathf.Max(0f, best - 0.002f), rot);
         }
 
