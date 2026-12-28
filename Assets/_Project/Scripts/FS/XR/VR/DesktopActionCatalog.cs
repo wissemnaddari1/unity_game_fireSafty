@@ -10,7 +10,7 @@ namespace Project.FS.XR
         public struct Entry
         {
             public string desktop, action, vr, handler;
-            /// <summary>Non-empty: deliberately no VR equivalent, and why (logged in Docs/Decisions.md).</summary>
+            /// <summary>Non-empty: deliberately no VR equivalent, and why.</summary>
             public string exempt;
         }
 

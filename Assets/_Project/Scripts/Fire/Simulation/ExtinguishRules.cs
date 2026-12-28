@@ -16,7 +16,7 @@ namespace Project.Fire
     }
 
     /// <summary>
-    /// Which agent works on which fire (training rules, see Docs/FireSafetySources.md):
+    /// Which agent works on which fire (training rules):
     /// A: water/foam best, powder OK, CO2 weak (no cooling -> re-ignition).
     /// B: foam/powder/CO2; water spreads burning liquid (flare-up).
     /// C/Electrical (live): CO2 or powder only; water/foam/wet chemical = shock hazard. Power cut -> treated as A.

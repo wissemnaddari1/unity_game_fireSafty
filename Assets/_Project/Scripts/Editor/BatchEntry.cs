@@ -6,7 +6,7 @@ namespace Project.EditorTools
 {
     /// <summary>
     /// Entry points for Unity batch mode (-executeMethod Project.EditorTools.BatchEntry.X).
-    /// Each exits with code 0 on success, 1 on exception. See Tools/verify-unity.ps1.
+    /// Each exits with code 0 on success, 1 on exception.
     /// Setup must run in its own pass (sample import triggers a script reload).
     /// </summary>
     public static class BatchEntry

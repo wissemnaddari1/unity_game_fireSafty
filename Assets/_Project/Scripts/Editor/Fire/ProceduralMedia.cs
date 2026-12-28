@@ -9,7 +9,7 @@ namespace Project.EditorTools
     /// Generates license-free media for the fire system: flame flipbook, smoke puff and ember textures
     /// and synthesized audio (fire crackle loop, flare-up whoosh, extinguisher hiss, fire alarm bell,
     /// glass break, water sizzle). Written as PNG / WAV assets so they can be swapped for recorded or
-    /// CC0 media later (Docs/Credits.md).
+    /// CC0 media later.
     /// </summary>
     public static class ProceduralMedia
     {

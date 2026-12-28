@@ -10,7 +10,7 @@ namespace Project.EditorTools
     /// <summary>
     /// Tools > Equipment > Build Gallery Scene: every equipment prefab on a turntable-style studio floor,
     /// lit by key/fill/rim lights, with close-up capture points. Used to review models before they go
-    /// into the building (screenshots in Docs/Screens).
+    /// into the building.
     /// </summary>
     public static class EquipmentGallery
     {

@@ -4,7 +4,7 @@ namespace Project.Fire
 {
     /// <summary>
     /// Fire classes used in the training (European letters; electrical is shown as "C/Electrical" as in
-    /// the course brief - see Docs/FireSafetySources.md for the EN 2 note).
+    /// the course brief).
     /// </summary>
     public enum FireClass { A, B, C_Electrical, F_Kitchen, Gas }
 

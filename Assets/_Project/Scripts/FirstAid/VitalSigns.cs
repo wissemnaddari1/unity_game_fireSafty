@@ -21,7 +21,7 @@ namespace Project.FirstAid
     /// Victim physiology for the fire → first-aid link (ST2 vitals): consciousness (AVPU), breathing rate,
     /// pulse, SpO2, smoke inhalation, burn (% body surface, depth) with the 20-minute cooling rule, airway
     /// obstruction when unconscious on the back, cardiac arrest and recovery with CPR + AED.
-    /// Simplified training model (see Docs/FireSafetySources.md: instructor to validate). Pure C#, tested.
+    /// Simplified training model (instructor to validate). Pure C#, tested.
     /// </summary>
     public sealed class VitalSigns
     {
