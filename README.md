@@ -12,7 +12,7 @@ A fire starts in an office building. Raise the alarm, put out small fires with t
 
 ## Open the project
 1. Unity 6000.6.3f1 (URP).
-2. The models, textures, sounds and fonts (about 600 MB) are not in this repository.
+2. Open the project. The first time takes a while: Unity imports about 600 MB of models and textures.
 3. Open `Assets/_Project/Scenes/MainMenu` and press Play.
 
 ## Controls

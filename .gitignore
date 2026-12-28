@@ -27,10 +27,6 @@ crashlytics-buildid.txt
 sysinfo.txt
 *.apk
 *.aab
-# Models, textures, sounds and fonts (about 600 MB)
-/Assets/_Project/Art/Imported/**
-!/Assets/_Project/Art/Imported/Mixamo/README.txt
-/Assets/_Project/Audio/Imported/
-/Assets/_Project/Art/Fonts/
-/Assets/_Project/Art/Materials/Imported/
+# Mixamo files may not be shared
+/Assets/_Project/Art/Imported/Mixamo/*.fbx
 /Assets/InitTestScene*

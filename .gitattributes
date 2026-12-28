@@ -4,5 +4,8 @@
 *.wav binary
 *.ogg binary
 *.exr binary
+*.hdr binary
+*.jpg binary
+*.ttf binary
 Assets/Samples/** linguist-vendored
 "Assets/TextMesh Pro/**" linguist-vendored
